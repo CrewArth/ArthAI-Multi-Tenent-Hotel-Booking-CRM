@@ -47,7 +47,6 @@ const HotelAdminInventoryPage = lazyLoad(() => import('./features/inventory/Hote
 import HotelAdminLayout from './hotel_admin/components/HotelAdminLayout';
 const HotelAdminDashboard = lazyLoad(() => import('./hotel_admin/pages/HotelAdminDashboard').then(m => ({ default: m.HotelAdminDashboard })));
 const HotelAdminBookings = lazyLoad(() => import('./hotel_admin/pages/HotelAdminBookings').then(m => ({ default: m.HotelAdminBookings })));
-const HotelAdminConfiguration = lazyLoad(() => import('./hotel_admin/pages/HotelAdminConfiguration').then(m => ({ default: m.HotelAdminConfiguration })));
 
 import ScrollToTop from './components/ScrollToTop';
 import { getAuthenticatedRedirectPath } from './utils/auth';
@@ -168,7 +167,7 @@ function App() {
           <Route path="/hotel-admin/invoices" element={<InvoiceList />} />
           <Route path="/hotel-admin/receipts" element={<Receipts />} />
           <Route path="/hotel-admin/reports" element={<Reports />} />
-          <Route path="/hotel-admin/configuration" element={<HotelAdminConfiguration />} />
+          <Route path="/hotel-admin/configuration" element={<Navigate to="/hotel-admin/dashboard" replace />} />
           <Route path="/hotel-admin/inventory" element={<HotelAdminInventoryPage />} />
         </Route>
 

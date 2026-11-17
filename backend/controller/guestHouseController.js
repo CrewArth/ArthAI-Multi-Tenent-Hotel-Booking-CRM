@@ -8,7 +8,7 @@ const MAX_GUEST_HOUSES = 4;
 
 export const createGuestHouse = async (req, res) => {
   try {
-    const { GuestHouse } = req.tenantModels;
+    const { GuestHouse, Configuration } = req.tenantModels;
     const { guestHouseName, description } = req.body;
 
     // Check guest house limit
@@ -29,6 +29,7 @@ export const createGuestHouse = async (req, res) => {
 
     const imageUrl = req.optimizedImageUrl || null;
     const newGuestHouseId = await generateId('guesthouse', req.tenantDb);
+    const isDynamic = req.body.dynamicPricing === true || req.body.dynamicPricing === 'true';
 
     const guestHouse = await GuestHouse.create({
       guestHouseId: newGuestHouseId,
@@ -36,7 +37,16 @@ export const createGuestHouse = async (req, res) => {
       location,
       description,
       image: imageUrl,
+      dynamicPricing: isDynamic,
     });
+
+    if (Configuration) {
+      await Configuration.findOneAndUpdate(
+        { guestHouseId: guestHouse._id },
+        { $set: { dynamicRoomPrice: isDynamic, guestHouseId: guestHouse._id } },
+        { upsert: true, new: true, setDefaultsOnInsert: true }
+      );
+    }
 
     await logAction({
       action: 'GUESTHOUSE_CREATED',
@@ -46,6 +56,7 @@ export const createGuestHouse = async (req, res) => {
       details: {
         guestHouseName: guestHouse.guestHouseName,
         location: guestHouse.location,
+        dynamicPricing: isDynamic,
       },
     }, req.tenantDb);
 
@@ -74,7 +85,7 @@ export const createGuestHouse = async (req, res) => {
 // Get all the Guest Houses
 export const getGuestHouses = async (req, res) => {
   try {
-    const { GuestHouse } = req.tenantModels;
+    const { GuestHouse, Configuration } = req.tenantModels;
     const dbName = req.tenantDb?.name || 'default';
     const cacheKey = `tenant:${dbName}:guesthouses:all`;
 
@@ -84,9 +95,31 @@ export const getGuestHouses = async (req, res) => {
     }
 
     const guestHouses = await GuestHouse.find().sort({ guestHouseId: 1 }).lean();
-    await setCache(cacheKey, guestHouses, 600); // 10 mins TTL
 
-    res.status(200).json(guestHouses);
+    let enriched = guestHouses;
+    if (Configuration && guestHouses.length > 0) {
+      const configs = await Configuration.find({
+        guestHouseId: { $in: guestHouses.map((g) => g._id) }
+      }).lean();
+      const configMap = new Map();
+      configs.forEach((c) => configMap.set(String(c.guestHouseId), c));
+
+      enriched = guestHouses.map((gh) => {
+        const cfg = configMap.get(String(gh._id));
+        const isDynamic = gh.dynamicPricing !== undefined
+          ? Boolean(gh.dynamicPricing)
+          : Boolean(cfg?.dynamicRoomPrice);
+        return {
+          ...gh,
+          dynamicPricing: isDynamic,
+          dynamicRoomPrice: isDynamic,
+        };
+      });
+    }
+
+    await setCache(cacheKey, enriched, 600); // 10 mins TTL
+
+    res.status(200).json(enriched);
   } catch (error) {
     console.error("Error fetching guest houses:", error);
     res.status(500).json({ message: "Server error" });
@@ -182,7 +215,7 @@ export const deleteGuestHouse = async (req, res) => {
 // Guest House Update Code  
 export const updateGuestHouse = async (req, res) => {
   try {
-    const { GuestHouse } = req.tenantModels;
+    const { GuestHouse, Configuration } = req.tenantModels;
     const { guestHouseId } = req.params;
 
     let location = {};
@@ -204,6 +237,11 @@ export const updateGuestHouse = async (req, res) => {
       updateData.image = req.optimizedImageUrl;
     }
 
+    if (req.body.dynamicPricing !== undefined) {
+      const isDynamic = req.body.dynamicPricing === true || req.body.dynamicPricing === 'true';
+      updateData.dynamicPricing = isDynamic;
+    }
+
     const updatedGuestHouse = await GuestHouse.findOneAndUpdate(
       { guestHouseId },
       updateData,
@@ -212,6 +250,15 @@ export const updateGuestHouse = async (req, res) => {
 
     if (!updatedGuestHouse) {
       return res.status(404).json({ message: "Guest House not found" });
+    }
+
+    if (req.body.dynamicPricing !== undefined && Configuration) {
+      const isDynamic = req.body.dynamicPricing === true || req.body.dynamicPricing === 'true';
+      await Configuration.findOneAndUpdate(
+        { guestHouseId: updatedGuestHouse._id },
+        { $set: { dynamicRoomPrice: isDynamic, guestHouseId: updatedGuestHouse._id } },
+        { upsert: true, new: true, setDefaultsOnInsert: true }
+      );
     }
 
     await logAction({
@@ -247,7 +294,7 @@ export const updateGuestHouse = async (req, res) => {
 // Get single guest house by ID
 export const getGuestHouseById = async (req, res) => {
   try {
-    const { GuestHouse } = req.tenantModels;
+    const { GuestHouse, Configuration } = req.tenantModels;
     const guestHouseId = req.params.guestHouseId;
     const dbName = req.tenantDb?.name || 'default';
     const cacheKey = `tenant:${dbName}:guesthouse:${guestHouseId}`;
@@ -269,9 +316,19 @@ export const getGuestHouseById = async (req, res) => {
       return res.status(404).json({ message: "Guest House not found" });
     }
 
-    await setCache(cacheKey, guestHouse, 600);
+    const ghObj = { ...guestHouse };
+    if (Configuration) {
+      const cfg = await Configuration.findOne({ guestHouseId: guestHouse._id }).lean();
+      const isDynamic = ghObj.dynamicPricing !== undefined
+        ? Boolean(ghObj.dynamicPricing)
+        : Boolean(cfg?.dynamicRoomPrice);
+      ghObj.dynamicPricing = isDynamic;
+      ghObj.dynamicRoomPrice = isDynamic;
+    }
 
-    res.status(200).json({ success: true, guestHouse });
+    await setCache(cacheKey, ghObj, 600);
+
+    res.status(200).json({ success: true, guestHouse: ghObj });
   } catch (error) {
     console.error("Error fetching guest house:", error);
     res.status(500).json({ message: "Server error while fetching guest house" });

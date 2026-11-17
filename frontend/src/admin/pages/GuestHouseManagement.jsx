@@ -141,12 +141,14 @@ const GuestHouseManagement = () => {
                         title="Edit hotel"
                         onClick={() => navigate('/super-admin/add-hotel', { state: { hotel: gh } })}
                       />
-                      <button
-                        className="btn-action dynamic"
-                        aria-label="Manage dynamic pricing"
-                        onClick={() => navigate(`/super-admin/dynamic-pricing/${gh.guestHouseId || gh._id}`, { state: { hotel: gh } })}
-                        title="Manage Dynamic Pricing"
-                      />
+                      {(gh.dynamicPricing || gh.dynamicRoomPrice) && (
+                        <button
+                          className="btn-action dynamic"
+                          aria-label="Manage dynamic pricing"
+                          onClick={() => navigate(`/super-admin/dynamic-pricing/${gh.guestHouseId || gh._id}`, { state: { hotel: gh } })}
+                          title="Manage Dynamic Pricing"
+                        />
+                      )}
                       <button className={`btn-action toggle ${gh.maintenance ? 'activate' : 'maintenance'}`} aria-label={gh.maintenance ? 'Activate hotel' : 'Set hotel to maintenance'} title={gh.maintenance ? 'Activate hotel' : 'Set hotel to maintenance'} onClick={() => toggleMaintenance(gh.guestHouseId)} />
                       {!isHotelAdmin && (
                         <button className="btn-action delete" aria-label="Delete hotel" title="Delete hotel" onClick={() => setGhToDelete(gh.guestHouseId)} />

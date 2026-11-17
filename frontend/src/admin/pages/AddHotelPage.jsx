@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { toast } from 'react-toastify';
+import { Sliders, Building2, CheckCircle2, XCircle } from 'lucide-react';
 import api from '../../utils/api';
 
 const AddHotelPage = () => {
@@ -10,6 +11,8 @@ const AddHotelPage = () => {
   const initialHotelData = location.state?.hotel || null;
   const isEditMode = Boolean(initialHotelData);
 
+  const [activeTab, setActiveTab] = useState('details'); // 'details' | 'features'
+
   const [formData, setFormData] = useState({
     guestHouseName: '',
     city: '',
@@ -17,12 +20,14 @@ const AddHotelPage = () => {
     description: '',
     image: null,
     previewImage: '',
+    dynamicPricing: false,
   });
 
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     if (initialHotelData) {
+      const ghId = initialHotelData.guestHouseId || initialHotelData._id;
       setFormData({
         guestHouseName: initialHotelData.guestHouseName || '',
         city: initialHotelData.location?.city || '',
@@ -30,13 +35,36 @@ const AddHotelPage = () => {
         description: initialHotelData.description || '',
         image: null,
         previewImage: initialHotelData.image || '',
+        dynamicPricing: Boolean(initialHotelData.dynamicPricing || initialHotelData.dynamicRoomPrice),
       });
+
+      if (ghId) {
+        api.post('/api/dynamic-pricing/config-status', { guestHouseId: ghId })
+          .then((res) => {
+            if (res.data?.dynamicRoomPrice !== undefined) {
+              setFormData((prev) => ({
+                ...prev,
+                dynamicPricing: Boolean(res.data.dynamicRoomPrice),
+              }));
+            }
+          })
+          .catch((err) => {
+            console.error('Failed to sync hotel dynamic pricing status:', err);
+          });
+      }
     }
   }, [initialHotelData]);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
+  };
+
+  const handleToggleDynamicPricing = () => {
+    setFormData((prev) => ({
+      ...prev,
+      dynamicPricing: !prev.dynamicPricing,
+    }));
   };
 
   const handleImageChange = (e) => {
@@ -60,18 +88,26 @@ const AddHotelPage = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+
+    if (!formData.guestHouseName.trim() || !formData.city.trim() || !formData.state.trim()) {
+      toast.error('Please fill in all required hotel details (Name, City, State)');
+      setActiveTab('details');
+      return;
+    }
+
     setSubmitting(true);
 
     const payload = new FormData();
-    payload.append('guestHouseName', formData.guestHouseName);
+    payload.append('guestHouseName', formData.guestHouseName.trim());
     payload.append(
       'location',
       JSON.stringify({
-        city: formData.city,
-        state: formData.state,
+        city: formData.city.trim(),
+        state: formData.state.trim(),
       })
     );
-    payload.append('description', formData.description);
+    payload.append('description', formData.description.trim());
+    payload.append('dynamicPricing', formData.dynamicPricing);
 
     if (formData.image) {
       payload.append('image', formData.image);
@@ -104,11 +140,6 @@ const AddHotelPage = () => {
       <div className="page-header-row">
         <div>
           <h1 className="page-title">{isEditMode ? 'Edit Hotel' : 'Add New Hotel'}</h1>
-          <p className="page-subtitle" style={{ margin: '4px 0 0', color: '#64748b', fontSize: '0.875rem' }}>
-            {isEditMode
-              ? 'Update the details for this hotel property'
-              : 'Enter details below to create a new hotel property'}
-          </p>
         </div>
         <button
           className="btn-action view"
@@ -121,8 +152,66 @@ const AddHotelPage = () => {
 
       {/* Main Form Container */}
       <div className="panel-card" style={{ padding: '28px 32px', background: '#ffffff', borderRadius: '12px', border: '1px solid #e2e8f0' }}>
+        
+        {/* Tab Navigation for Edit Mode */}
+        {isEditMode && (
+          <div
+            style={{
+              display: 'flex',
+              gap: '6px',
+              borderBottom: '1px solid #e2e8f0',
+              marginBottom: '24px',
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => setActiveTab('details')}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '8px',
+                padding: '10px 20px',
+                fontSize: '0.9rem',
+                fontWeight: activeTab === 'details' ? 600 : 500,
+                color: activeTab === 'details' ? '#2563eb' : '#64748b',
+                background: 'transparent',
+                border: 'none',
+                borderBottom: activeTab === 'details' ? '2px solid #2563eb' : '2px solid transparent',
+                cursor: 'pointer',
+                transition: 'all 0.15s ease',
+              }}
+            >
+              <Building2 size={16} />
+              Hotel Details
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('features')}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '8px',
+                padding: '10px 20px',
+                fontSize: '0.9rem',
+                fontWeight: activeTab === 'features' ? 600 : 500,
+                color: activeTab === 'features' ? '#2563eb' : '#64748b',
+                background: 'transparent',
+                border: 'none',
+                borderBottom: activeTab === 'features' ? '2px solid #2563eb' : '2px solid transparent',
+                cursor: 'pointer',
+                transition: 'all 0.15s ease',
+              }}
+            >
+              <Sliders size={16} />
+              Hotel Features
+            </button>
+          </div>
+        )}
+
         <form onSubmit={handleSubmit} encType="multipart/form-data">
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '18px' }}>
+          
+          {/* Tab 1: Hotel Details */}
+          <div style={{ display: (!isEditMode || activeTab === 'details') ? 'grid' : 'none', gridTemplateColumns: '1fr 1fr', gap: '18px' }}>
             
             {/* Hotel Name */}
             <div style={{ gridColumn: '1 / -1' }}>
@@ -135,7 +224,6 @@ const AddHotelPage = () => {
                 value={formData.guestHouseName}
                 onChange={handleChange}
                 placeholder="e.g. Arth.AI Grand Hotel"
-                required
                 style={{
                   width: '100%',
                   padding: '10px 14px',
@@ -158,7 +246,6 @@ const AddHotelPage = () => {
                 value={formData.city}
                 onChange={handleChange}
                 placeholder="e.g. Vadodara"
-                required
                 style={{
                   width: '100%',
                   padding: '10px 14px',
@@ -181,7 +268,6 @@ const AddHotelPage = () => {
                 value={formData.state}
                 onChange={handleChange}
                 placeholder="e.g. Gujarat"
-                required
                 style={{
                   width: '100%',
                   padding: '10px 14px',
@@ -278,6 +364,100 @@ const AddHotelPage = () => {
             </div>
 
           </div>
+
+          {/* Tab 2: Hotel Features */}
+          {isEditMode && (
+            <div style={{ display: activeTab === 'features' ? 'flex' : 'none', flexDirection: 'column', gap: '16px' }}>
+              <div
+                style={{
+                  border: '1px solid #e2e8f0',
+                  borderRadius: '10px',
+                  padding: '20px 24px',
+                  background: '#f8fafc',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '24px',
+                }}
+              >
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                    <span style={{ fontSize: '1rem', fontWeight: 600, color: '#0f172a' }}>
+                      Dynamic Pricing
+                    </span>
+                    <span
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                        padding: '2px 8px',
+                        borderRadius: '12px',
+                        fontSize: '0.75rem',
+                        fontWeight: 600,
+                        background: formData.dynamicPricing ? '#dcfce7' : '#f1f5f9',
+                        color: formData.dynamicPricing ? '#15803d' : '#64748b',
+                      }}
+                    >
+                      {formData.dynamicPricing ? (
+                        <>
+                          <CheckCircle2 size={12} /> Enabled
+                        </>
+                      ) : (
+                        <>
+                          <XCircle size={12} /> Disabled
+                        </>
+                      )}
+                    </span>
+                  </div>
+                </div>
+
+                <label
+                  style={{
+                    position: 'relative',
+                    display: 'inline-block',
+                    width: '48px',
+                    height: '26px',
+                    flexShrink: 0,
+                    cursor: 'pointer',
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={formData.dynamicPricing}
+                    onChange={handleToggleDynamicPricing}
+                    style={{ opacity: 0, width: 0, height: 0 }}
+                  />
+                  <span
+                    style={{
+                      position: 'absolute',
+                      cursor: 'pointer',
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      backgroundColor: formData.dynamicPricing ? '#2563eb' : '#cbd5e1',
+                      transition: '0.2s',
+                      borderRadius: '26px',
+                    }}
+                  >
+                    <span
+                      style={{
+                        position: 'absolute',
+                        height: '20px',
+                        width: '20px',
+                        left: formData.dynamicPricing ? '24px' : '3px',
+                        bottom: '3px',
+                        backgroundColor: '#ffffff',
+                        transition: '0.2s',
+                        borderRadius: '50%',
+                        boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
+                      }}
+                    />
+                  </span>
+                </label>
+              </div>
+            </div>
+          )}
 
           {/* Form Action Buttons */}
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px', marginTop: '24px', borderTop: '1px solid #e2e8f0', paddingTop: '18px' }}>

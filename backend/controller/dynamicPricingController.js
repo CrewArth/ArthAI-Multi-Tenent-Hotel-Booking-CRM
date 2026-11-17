@@ -114,6 +114,7 @@ export const listPricingRules = async (req, res) => {
         guestHouseId: gh.guestHouseId,
         guestHouseName: gh.guestHouseName,
         location: gh.location,
+        dynamicPricing: isDynamicEnabled,
       },
       rules,
       totalCount,
@@ -361,7 +362,7 @@ export const getHotelConfigStatus = async (req, res) => {
       isActive: true,
     });
 
-    const isDynamicEnabled = config ? Boolean(config.dynamicRoomPrice) : false;
+    const isDynamicEnabled = gh.dynamicPricing !== undefined ? Boolean(gh.dynamicPricing) : (config ? Boolean(config.dynamicRoomPrice) : false);
 
     return res.status(200).json({
       hotel: {
@@ -393,19 +394,25 @@ export const toggleHotelConfigStatus = async (req, res) => {
       return res.status(404).json({ message: 'Guest house not found.' });
     }
 
+    const currentDynamic = gh.dynamicPricing !== undefined
+      ? gh.dynamicPricing
+      : await Configuration.findOne({ guestHouseId: gh._id }).then((c) => c?.dynamicRoomPrice);
+
     const updateVal = dynamicRoomPrice !== undefined
       ? Boolean(dynamicRoomPrice)
-      : !(
-        await Configuration.findOne({ guestHouseId: gh._id }).then(
-          (c) => c?.dynamicRoomPrice
-        )
-      );
+      : !currentDynamic;
 
-    const updatedConfig = await Configuration.findOneAndUpdate(
-      { guestHouseId: gh._id },
-      { $set: { dynamicRoomPrice: updateVal, guestHouseId: gh._id } },
-      { new: true, upsert: true, setDefaultsOnInsert: true }
-    );
+    const [updatedConfig] = await Promise.all([
+      Configuration.findOneAndUpdate(
+        { guestHouseId: gh._id },
+        { $set: { dynamicRoomPrice: updateVal, guestHouseId: gh._id } },
+        { new: true, upsert: true, setDefaultsOnInsert: true }
+      ),
+      GuestHouse.updateOne(
+        { _id: gh._id },
+        { $set: { dynamicPricing: updateVal } }
+      ),
+    ]);
 
     const dbName = req.tenantDb?.name || 'default';
     await deletePatternCache(`tenant:${dbName}:*`).catch(() => { });
@@ -459,7 +466,7 @@ export const previewPricing = async (req, res) => {
       DynamicPricing.find({ guestHouseId: gh._id, isActive: true }).sort({ priority: -1 }).lean(),
     ]);
 
-    const isDynamicEnabled = config ? Boolean(config.dynamicRoomPrice) : false;
+    const isDynamicEnabled = gh.dynamicPricing !== undefined ? Boolean(gh.dynamicPricing) : (config ? Boolean(config.dynamicRoomPrice) : false);
 
     const pricing = calculateDynamicStayPricing({
       room,

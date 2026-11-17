@@ -16,6 +16,8 @@ const guestHouseSchema = new mongoose.Schema({
 
   maintenance: { type: Boolean, default: false },
 
+  dynamicPricing: { type: Boolean, default: false },
+
   sendEmail: { type: Boolean, default: true },
 
   sendWhatsapp: { type: Boolean, default: false }

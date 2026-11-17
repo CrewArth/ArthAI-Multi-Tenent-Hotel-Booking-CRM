@@ -6,7 +6,6 @@ import {
   Receipt,
   FileText,
   FileBarChart,
-  Settings,
   Package,
 } from 'lucide-react';
 
@@ -74,13 +73,5 @@ export const hotelAdminNavItems = [
     navigate: '/hotel-admin/inventory',
     path: '/hotel-admin/inventory',
     icon: Package,
-  },
-  {
-    id: 'HA_CONFIGURATION',
-    name: 'Configuration',
-    label: 'Configuration',
-    navigate: '/hotel-admin/configuration',
-    path: '/hotel-admin/configuration',
-    icon: Settings,
   },
 ];

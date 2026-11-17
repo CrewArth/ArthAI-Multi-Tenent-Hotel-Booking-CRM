@@ -31,11 +31,11 @@ router.get('/dashboard-stats', getDashboardStats);
 router.get('/hotel', getAssignedHotel);
 router.put('/hotel', upload, processAndUploadImage, updateAssignedHotel);
 
-// ── Configuration Management ────────────────────────────────────
-router.get('/configuration', getAssignedConfiguration);
-router.post('/configuration', getAssignedConfiguration);
-router.put('/configuration', updateAssignedConfiguration);
-router.post('/configuration/update', updateAssignedConfiguration);
+// ── Configuration Management (SUPER_ADMIN only) ────────────────
+router.get('/configuration', authorize('SUPER_ADMIN'), getAssignedConfiguration);
+router.post('/configuration', authorize('SUPER_ADMIN'), getAssignedConfiguration);
+router.put('/configuration', authorize('SUPER_ADMIN'), updateAssignedConfiguration);
+router.post('/configuration/update', authorize('SUPER_ADMIN'), updateAssignedConfiguration);
 
 // ── Room Management (Scoped to Assigned Hotel) ──────────────────
 router.get('/rooms', getAssignedRooms);
