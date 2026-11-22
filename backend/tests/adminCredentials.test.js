@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { assignedHotelId, buildAdminCredentialEmail, normalizeCredentialUsername, resolveCredentialHotel } from '../utils/adminCredentials.js';
+import { 
+  assignedHotelId, 
+  buildAdminCredentialEmail, 
+  normalizeCredentialUsername, 
+  resolveCredentialHotel,
+  generateSecurePassword,
+  generateHotelScopedCredentials 
+} from '../utils/adminCredentials.js';
 
 test('generates a credential email from username and hotel name', () => {
   assert.equal(buildAdminCredentialEmail(' CRMHotel ', 'Neu Vera'), 'crmhotel@neuvera.in');
@@ -23,4 +30,24 @@ test('resolves hotel assignments safely for super and hotel admins', async () =>
   const GuestHouse = { findOne: async (query) => { hotelLookup = query; return null; } };
   await resolveCredentialHotel(GuestHouse, 'hotel-1');
   assert.deepEqual(hotelLookup, { $or: [{ guestHouseId: 'hotel-1' }] });
+});
+
+test('generates secure password of requested length', () => {
+  const pwd = generateSecurePassword(14);
+  assert.equal(typeof pwd, 'string');
+  assert.equal(pwd.length, 14);
+});
+
+test('generates hotel-scoped credentials for new property', async () => {
+  const creds = await generateHotelScopedCredentials('Taj Palace');
+  assert.ok(creds.hotelAdmin);
+  assert.ok(creds.admin);
+  assert.equal(creds.hotelAdmin.role, 'HOTEL_ADMIN');
+  assert.equal(creds.admin.role, 'ADMIN');
+  assert.match(creds.hotelAdmin.username, /^[a-z][a-z0-9]{2,31}$/);
+  assert.match(creds.admin.username, /^[a-z][a-z0-9]{2,31}$/);
+  assert.ok(creds.hotelAdmin.email.endsWith('@tajpalace.in'));
+  assert.ok(creds.admin.email.endsWith('@tajpalace.in'));
+  assert.equal(creds.hotelAdmin.password.length, 12);
+  assert.equal(creds.admin.password.length, 12);
 });

@@ -3,6 +3,8 @@ import { deleteFromS3 } from "../utils/s3Client.js";
 import { generateId } from '../utils/generateId.js';
 import { getCache, setCache, deletePatternCache } from '../config/redis.js';
 import { isObjectId } from '../utils/isObjectId.js';
+import { generateHotelScopedCredentials } from '../utils/adminCredentials.js';
+import { syncCentralUserSafely } from '../utils/centralUserDirectory.js';
 
 const MAX_GUEST_HOUSES = 4;
 
@@ -63,9 +65,62 @@ export const createGuestHouse = async (req, res) => {
     const dbName = req.tenantDb?.name || 'default';
     await deletePatternCache(`tenant:${dbName}:guesthouse*`);
 
+    const User = req.tenantModels?.User || req.tenantDb.model('User');
+    let generatedCredentials = null;
+
+    if (User) {
+      try {
+        const creds = await generateHotelScopedCredentials(guestHouseName, User);
+
+        // 1. Hotel Admin
+        const hotelAdminUser = await User.create({
+          firstName: guestHouseName,
+          lastName: 'Admin',
+          email: creds.hotelAdmin.email,
+          credentialUsername: creds.hotelAdmin.username,
+          password: creds.hotelAdmin.password,
+          role: 'HOTEL_ADMIN',
+          assignedGuestHouseId: guestHouse.guestHouseId,
+          isActive: true,
+        });
+        await syncCentralUserSafely({ user: hotelAdminUser, dbName, tenantId: dbName }, 'create hotel admin');
+
+        // 2. Front-Desk Admin
+        const adminUser = await User.create({
+          firstName: guestHouseName,
+          lastName: 'Manager',
+          email: creds.admin.email,
+          credentialUsername: creds.admin.username,
+          password: creds.admin.password,
+          role: 'ADMIN',
+          assignedGuestHouseId: guestHouse.guestHouseId,
+          isActive: true,
+        });
+        await syncCentralUserSafely({ user: adminUser, dbName, tenantId: dbName }, 'create admin');
+
+        generatedCredentials = {
+          hotelAdmin: {
+            email: creds.hotelAdmin.email,
+            username: creds.hotelAdmin.username,
+            password: creds.hotelAdmin.password,
+            role: 'HOTEL_ADMIN',
+          },
+          admin: {
+            email: creds.admin.email,
+            username: creds.admin.username,
+            password: creds.admin.password,
+            role: 'ADMIN',
+          },
+        };
+      } catch (credError) {
+        console.error('Failed to auto-generate hotel credentials on guest house creation:', credError);
+      }
+    }
+
     res.status(201).json({
       message: "Guest House Created Successfully",
       guestHouse,
+      generatedCredentials,
     });
   } catch (error) {
     console.error("Error creating GuestHouse ", error);

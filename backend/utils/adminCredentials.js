@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { isObjectId } from './isObjectId.js';
 
 export const normalizeCredentialUsername = (value) => String(value || '').trim().toLowerCase();
@@ -16,6 +17,57 @@ export const buildAdminCredentialEmail = (username, hotelName) => {
   const domain = hotelEmailDomain(hotelName);
   if (!isValidCredentialUsername(cleanUsername) || !domain) return null;
   return `${cleanUsername}@${domain}.in`;
+};
+
+export const generateSecurePassword = (length = 12) => {
+  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*';
+  let password = '';
+  const bytes = crypto.randomBytes(length);
+  for (let i = 0; i < length; i++) {
+    password += chars[bytes[i] % chars.length];
+  }
+  return password;
+};
+
+export const generateHotelScopedCredentials = async (hotelName, User) => {
+  const baseDomain = hotelEmailDomain(hotelName) || 'hotel';
+  const cleanBase = baseDomain.replace(/^[0-9]+/, '') || 'hotel';
+
+  let haUsername = ('ha' + cleanBase).slice(0, 24);
+  let admUsername = ('adm' + cleanBase).slice(0, 24);
+
+  // If User model is provided, check for uniqueness and append suffix if taken
+  if (User) {
+    let suffix = 1;
+    while (await User.exists({ credentialUsername: haUsername })) {
+      haUsername = (`ha${cleanBase}`.slice(0, 20) + suffix).slice(0, 28);
+      suffix++;
+    }
+
+    suffix = 1;
+    while (await User.exists({ credentialUsername: admUsername })) {
+      admUsername = (`adm${cleanBase}`.slice(0, 20) + suffix).slice(0, 28);
+      suffix++;
+    }
+  }
+
+  const haEmail = buildAdminCredentialEmail(haUsername, hotelName);
+  const admEmail = buildAdminCredentialEmail(admUsername, hotelName);
+
+  return {
+    hotelAdmin: {
+      username: haUsername,
+      email: haEmail,
+      password: generateSecurePassword(12),
+      role: 'HOTEL_ADMIN',
+    },
+    admin: {
+      username: admUsername,
+      email: admEmail,
+      password: generateSecurePassword(12),
+      role: 'ADMIN',
+    },
+  };
 };
 
 export const assignedHotelId = (user) => {

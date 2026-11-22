@@ -14,7 +14,8 @@ export const generateSecurePassword = (length = 12) => {
 };
 
 /**
- * Auto-generates initial Tenant Super Admin and Tenant Admin credential pairs.
+ * Auto-generates initial Tenant Super Admin credential pair.
+ * Hotel Admin and Admin credentials are now generated per-hotel upon hotel creation in hotel management.
  * @param {string} tenantSlug - e.g. "taj"
  * @param {string} ownerEmail - e.g. "owner@tajhotels.com"
  */
@@ -25,27 +26,11 @@ export const generateTenantCredentials = (tenantSlug, ownerEmail) => {
   const superAdminEmail = `${cleanSlug}_superadmin@${domain}`;
   const superAdminPassword = generateSecurePassword(12);
 
-  const hotelAdminEmail = `${cleanSlug}_hoteladmin@${domain}`;
-  const hotelAdminPassword = generateSecurePassword(12);
-
-  const adminEmail = `${cleanSlug}_admin@${domain}`;
-  const adminPassword = generateSecurePassword(12);
-
   return {
     superAdmin: {
       email: superAdminEmail,
       password: superAdminPassword,
       role: 'SUPER_ADMIN',
-    },
-    hotelAdmin: {
-      email: hotelAdminEmail,
-      password: hotelAdminPassword,
-      role: 'HOTEL_ADMIN',
-    },
-    admin: {
-      email: adminEmail,
-      password: adminPassword,
-      role: 'ADMIN',
     },
   };
 };

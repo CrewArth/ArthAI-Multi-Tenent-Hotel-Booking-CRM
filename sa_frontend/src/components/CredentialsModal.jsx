@@ -84,29 +84,37 @@ export const CredentialsModal = ({ credentials, tenantName, onClose }) => {
         )}
 
         {/* House Admin Credentials */}
-        <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '14px', marginBottom: '20px' }}>
-          <h4 style={{ fontSize: '13px', fontWeight: '700', color: '#16a34a', marginBottom: '10px' }}>Tenant Admin Account</h4>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#ffffff', border: '1px solid #e2e8f0', padding: '6px 12px', borderRadius: '6px' }}>
-              <span style={{ fontSize: '12px', color: '#64748b', fontWeight: '600' }}>Email:</span>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <code style={{ fontSize: '13px', color: '#0f172a', fontWeight: '700' }}>{credentials.admin?.email}</code>
-                <button onClick={() => handleCopy(credentials.admin?.email, 'a_email')} style={{ background: 'transparent', color: '#64748b' }}>
-                  {copiedKey === 'a_email' ? <Check size={15} color="#16a34a" /> : <Copy size={15} />}
-                </button>
+        {credentials.admin && (
+          <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '14px', marginBottom: '20px' }}>
+            <h4 style={{ fontSize: '13px', fontWeight: '700', color: '#16a34a', marginBottom: '10px' }}>Tenant Admin Account</h4>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#ffffff', border: '1px solid #e2e8f0', padding: '6px 12px', borderRadius: '6px' }}>
+                <span style={{ fontSize: '12px', color: '#64748b', fontWeight: '600' }}>Email:</span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <code style={{ fontSize: '13px', color: '#0f172a', fontWeight: '700' }}>{credentials.admin?.email}</code>
+                  <button onClick={() => handleCopy(credentials.admin?.email, 'a_email')} style={{ background: 'transparent', color: '#64748b' }}>
+                    {copiedKey === 'a_email' ? <Check size={15} color="#16a34a" /> : <Copy size={15} />}
+                  </button>
+                </div>
               </div>
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#ffffff', border: '1px solid #e2e8f0', padding: '6px 12px', borderRadius: '6px' }}>
-              <span style={{ fontSize: '12px', color: '#64748b', fontWeight: '600' }}>Password:</span>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <code style={{ fontSize: '13px', color: '#7c3aed', fontWeight: 'bold' }}>{credentials.admin?.password}</code>
-                <button onClick={() => handleCopy(credentials.admin?.password, 'a_pass')} style={{ background: 'transparent', color: '#64748b' }}>
-                  {copiedKey === 'a_pass' ? <Check size={15} color="#16a34a" /> : <Copy size={15} />}
-                </button>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#ffffff', border: '1px solid #e2e8f0', padding: '6px 12px', borderRadius: '6px' }}>
+                <span style={{ fontSize: '12px', color: '#64748b', fontWeight: '600' }}>Password:</span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <code style={{ fontSize: '13px', color: '#7c3aed', fontWeight: 'bold' }}>{credentials.admin?.password}</code>
+                  <button onClick={() => handleCopy(credentials.admin?.password, 'a_pass')} style={{ background: 'transparent', color: '#64748b' }}>
+                    {copiedKey === 'a_pass' ? <Check size={15} color="#16a34a" /> : <Copy size={15} />}
+                  </button>
+                </div>
               </div>
             </div>
           </div>
-        </div>
+        )}
+{/* 
+        {!credentials.hotelAdmin && !credentials.admin && (
+          <div style={{ background: '#f0f9ff', border: '1px solid #bae6fd', borderRadius: '8px', padding: '12px', marginBottom: '20px', fontSize: '13px', color: '#0369a1' }}>
+            💡 <strong>Next Step:</strong> Log in with the Super Admin credentials above. When you create individual hotels under Hotel Management, credentials for Hotel Admin and Admin will be generated automatically for each hotel.
+          </div>
+        )} */}
 
         <button
           onClick={onClose}

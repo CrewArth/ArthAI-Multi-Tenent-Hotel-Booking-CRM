@@ -104,16 +104,25 @@ export const checkRoomLimit = async (req, res, next) => {
 
 /**
  * Validates that total ADMIN accounts in tenant database do not exceed the plan limit.
+ * Scopes the admin count per hotel if target hotel is specified.
  */
 export const checkAdminLimit = async (req, res, next) => {
   try {
     const { User } = req.tenantModels;
     const { plan, planName, limits } = req.subscription || { plan: 'basic', limits: getSubscriptionLimits('basic') };
 
-    const currentAdminCount = await User.countDocuments({ role: 'ADMIN' });
+    const targetHotelId = req.body?.guestHouseId || 
+      (typeof req.user?.assignedGuestHouseId === 'object' ? req.user?.assignedGuestHouseId?.guestHouseId : req.user?.assignedGuestHouseId);
+
+    const filter = { role: 'ADMIN' };
+    if (targetHotelId) {
+      filter.assignedGuestHouseId = targetHotelId;
+    }
+
+    const currentAdminCount = await User.countDocuments(filter);
     if (currentAdminCount >= limits.maxAdminsPerHotel) {
       return res.status(403).json({
-        message: `Subscription limit reached: Your ${planName || plan.toUpperCase()} plan allows a maximum of ${limits.maxAdminsPerHotel} admin account(s). Please upgrade your plan.`,
+        message: `Subscription limit reached: Your ${planName || plan.toUpperCase()} plan allows a maximum of ${limits.maxAdminsPerHotel} admin account(s)${targetHotelId ? ' for this hotel' : ''}. Please upgrade your plan.`,
         limitExceeded: true,
         resource: 'admin',
         current: currentAdminCount,

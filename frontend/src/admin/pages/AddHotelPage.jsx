@@ -3,6 +3,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { Sliders, Building2, CheckCircle2, XCircle } from 'lucide-react';
 import api from '../../utils/api';
+import HotelCredentialsModal from '../components/HotelCredentialsModal';
 
 const AddHotelPage = () => {
   const navigate = useNavigate();
@@ -24,6 +25,9 @@ const AddHotelPage = () => {
   });
 
   const [submitting, setSubmitting] = useState(false);
+  const [createdCredentials, setCreatedCredentials] = useState(null);
+  const [createdHotelName, setCreatedHotelName] = useState('');
+  const [showCredentialsModal, setShowCredentialsModal] = useState(false);
 
   useEffect(() => {
     if (initialHotelData) {
@@ -117,11 +121,18 @@ const AddHotelPage = () => {
       if (isEditMode) {
         await api.put(`/api/guesthouses/${initialHotelData.guestHouseId}`, payload);
         toast.success('Hotel updated successfully!');
+        navigate('/super-admin/hotel');
       } else {
-        await api.post('/api/guesthouses', payload);
+        const res = await api.post('/api/guesthouses', payload);
         toast.success('Hotel created successfully!');
+        if (res.data?.generatedCredentials) {
+          setCreatedCredentials(res.data.generatedCredentials);
+          setCreatedHotelName(formData.guestHouseName.trim());
+          setShowCredentialsModal(true);
+        } else {
+          navigate('/super-admin/hotel');
+        }
       }
-      navigate('/super-admin/hotel');
     } catch (err) {
       console.error(err);
       const msg =
@@ -482,6 +493,17 @@ const AddHotelPage = () => {
           </div>
         </form>
       </div>
+
+      {showCredentialsModal && (
+        <HotelCredentialsModal
+          credentials={createdCredentials}
+          hotelName={createdHotelName}
+          onClose={() => {
+            setShowCredentialsModal(false);
+            navigate('/super-admin/hotel');
+          }}
+        />
+      )}
     </div>
   );
 };

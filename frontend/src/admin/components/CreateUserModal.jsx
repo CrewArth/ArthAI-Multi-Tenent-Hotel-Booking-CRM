@@ -57,7 +57,7 @@ export default function CreateUserModal({ onClose, onSuccess }) {
 
   return <div className="modal-backdrop" onClick={onClose}>
     <div className="modal-card admin-account-modal" role="dialog" aria-modal="true" aria-labelledby="create-admin-title" onClick={(event) => event.stopPropagation()}>
-      <div className="modal-header"><div><h2 id="create-admin-title">Create admin</h2><p className="subtitle">Add account details and set up hotel credentials.</p></div><button type="button" className="btn-close" aria-label="Close" onClick={onClose}>×</button></div>
+      <div className="modal-header"><div><h2 id="create-admin-title">Create admin</h2></div><button type="button" className="btn-close" aria-label="Close" onClick={onClose}>×</button></div>
       <form className="modal-form" onSubmit={handleSubmit}>
         <section className="admin-modal-section" aria-label="Personal details">
           <div className="admin-modal-section-heading"><h3>Personal details</h3></div>

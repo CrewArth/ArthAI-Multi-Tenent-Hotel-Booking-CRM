@@ -24,7 +24,7 @@ export default function AdminCredentialFields({ username, hotelId, onUsernameCha
   const preview = username && domain ? `${username}@${domain}.in` : existingEmail || 'Select a hotel and enter a username';
 
   return <section className="admin-modal-section" aria-label="Credentials">
-    <div className="admin-modal-section-heading"><h3>Credentials</h3><p>The login email is generated from the selected hotel.</p></div>
+    <div className="admin-modal-section-heading"><h3>Credentials</h3></div>
     <div className="form-grid-2">
       <label className="form-label">Hotel *
         <select className="form-input" value={hotelId} onChange={(event) => onHotelChange(event.target.value)} required={required || Boolean(username)} disabled={disabled || isHotelAdmin}>

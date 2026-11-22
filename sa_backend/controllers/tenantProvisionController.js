@@ -194,11 +194,7 @@ export const provisionTenant = async (req, res) => {
       },
       credentials: {
         superAdminEmail: credentials.superAdmin.email,
-        hotelAdminEmail: credentials.hotelAdmin.email,
-        adminEmail: credentials.admin.email,
         superAdminPassword: credentials.superAdmin.password,
-        hotelAdminPassword: credentials.hotelAdmin.password,
-        adminPassword: credentials.admin.password,
       },
       personalDetails: personalDetails ? {
         fullName: personalDetails.fullName || resolvedOwnerName,
@@ -254,30 +250,8 @@ export const provisionTenant = async (req, res) => {
       login_secret_key: superAdminSecret,
     });
 
-    const hotelAdminSecret = crypto.randomBytes(40).toString('hex');
-    const hotelAdminUser = await User.create({
-      firstName: resolvedOwnerName.split(' ')[0] || 'Hotel',
-      lastName: 'Admin',
-      email: credentials.hotelAdmin.email,
-      password: credentials.hotelAdmin.password,
-      role: 'HOTEL_ADMIN',
-      isActive: true,
-      login_secret_key: hotelAdminSecret,
-    });
-
-    const adminSecret = crypto.randomBytes(40).toString('hex');
-    const adminUser = await User.create({
-      firstName: resolvedOwnerName.split(' ')[0] || 'GuestHouse',
-      lastName: 'Manager',
-      email: credentials.admin.email,
-      password: credentials.admin.password,
-      role: 'ADMIN',
-      isActive: true,
-      login_secret_key: adminSecret,
-    });
-
     await syncProvisionedUsersToDirectory({
-      users: [superAdminUser, hotelAdminUser, adminUser],
+      users: [superAdminUser],
       tenantId: slug,
       dbName,
     });
@@ -296,14 +270,6 @@ export const provisionTenant = async (req, res) => {
         superAdmin: {
           email: credentials.superAdmin.email,
           password: credentials.superAdmin.password,
-        },
-        hotelAdmin: {
-          email: credentials.hotelAdmin.email,
-          password: credentials.hotelAdmin.password,
-        },
-        admin: {
-          email: credentials.admin.email,
-          password: credentials.admin.password,
         },
       },
     });

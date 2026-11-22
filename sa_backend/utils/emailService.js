@@ -32,10 +32,15 @@ export const sendWelcomeCredentialsEmail = async ({ ownerEmail, ownerName, tenan
           <p style="margin: 4px 0;"><strong>Email:</strong> <code>${credentials.hotelAdmin.email}</code></p>
           <p style="margin: 4px 0;"><strong>Password:</strong> <code>${credentials.hotelAdmin.password}</code></p>
           ` : ''}
+          ${credentials.admin ? `
           <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 12px 0;" />
           <h3 style="margin-top: 0; color: #0f172a;">🔑 Tenant Admin Credentials</h3>
           <p style="margin: 4px 0;"><strong>Email:</strong> <code>${credentials.admin.email}</code></p>
           <p style="margin: 4px 0;"><strong>Password:</strong> <code>${credentials.admin.password}</code></p>
+          ` : ''}
+          <div style="margin-top: 14px; font-size: 13px; color: #64748b; background: #e0f2fe; padding: 10px; border-radius: 4px;">
+            💡 <em>Note: Property-specific Hotel Admin and Admin credentials will be generated when you add hotels in your portal under Hotel Management.</em>
+          </div>
         </div>
 
         <div style="text-align: center; margin: 28px 0;">
