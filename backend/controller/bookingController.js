@@ -1,4 +1,6 @@
 import mongoose from "mongoose";
+import DefaultUser from "../models/User.js";
+import { generateId } from "../utils/generateId.js";
 import { logAction } from "../utils/auditLogger.js";
 import { sendEmail } from '../utils/emailService.js';
 import { sendBookingWhatsApp, sendCancelWhatsApp } from '../utils/whatsappService.js';
@@ -265,7 +267,10 @@ export const createAdminBooking = async (req, res) => {
       })),
     ];
 
+    const generatedBookingId = await generateId('booking', req.tenantDb).catch(() => null);
+
     const booking = await Booking.create({
+      bookingId: generatedBookingId,
       userId: guestUser._id,
       guestHouseId: guestHouse._id,
       roomIds,
@@ -380,7 +385,10 @@ export const createBooking = async (req, res) => {
       return res.status(400).json({ message: "This bed is already booked for the selected dates" });
     }
 
+    const generatedBookingId = await generateId('booking', req.tenantDb).catch(() => null);
+
     const newBooking = new Booking({
+      bookingId: generatedBookingId,
       userId,
       guestHouseId: guestHouse._id,
       roomIds,
@@ -517,20 +525,25 @@ export const getAllBookings = async (req, res) => {
 
 export const exportDailyBookings = async (req, res) => {
   try {
-    const { Booking, GuestHouse } = req.tenantModels;
-    const { date } = req.body;
+    const { Booking, GuestHouse, Payment } = req.tenantModels;
+    const { date, startDate, endDate, status } = req.body || {};
     const user = req.user;
 
-    if (!date) {
-      return res.status(400).json({ success: false, error: "date query parameter is required (YYYY-MM-DD)" });
+    const query = {};
+
+    if (date) {
+      const startOfDay = new Date(`${date}T00:00:00.000Z`);
+      const endOfDay = new Date(`${date}T23:59:59.999Z`);
+      query.createdAt = { $gte: startOfDay, $lte: endOfDay };
+    } else if (startDate || endDate) {
+      query.createdAt = {};
+      if (startDate) query.createdAt.$gte = new Date(`${startDate}T00:00:00.000Z`);
+      if (endDate) query.createdAt.$lte = new Date(`${endDate}T23:59:59.999Z`);
     }
 
-    const startOfDay = new Date(`${date}T00:00:00.000Z`);
-    const endOfDay = new Date(`${date}T23:59:59.999Z`);
-
-    const query = {
-      createdAt: { $gte: startOfDay, $lte: endOfDay }
-    };
+    if (status && status !== 'all') {
+      query.status = status;
+    }
 
     if ((user?.role === 'ADMIN' || user?.role === 'HOTEL_ADMIN') && user.assignedGuestHouseId) {
       const ghId = typeof user.assignedGuestHouseId === 'object'
@@ -551,14 +564,28 @@ export const exportDailyBookings = async (req, res) => {
     const bookings = await Booking.find(query)
       .populate("userId", "firstName lastName email phone")
       .populate("guestHouseId", "guestHouseId guestHouseName location")
-      .populate("roomIds", "roomNumber roomType")
+      .populate("roomIds", "roomNumber roomType price")
       .populate("bedId", "bedNumber bedType")
       .sort({ createdAt: -1 })
       .lean();
 
+    // Query payments associated with these bookings
+    const bookingIds = bookings.map(b => b._id);
+    let paymentsByBooking = {};
+    if (Payment && bookingIds.length > 0) {
+      const payments = await Payment.find({ bookingId: { $in: bookingIds } }).lean();
+      payments.forEach(p => {
+        const bId = String(p.bookingId);
+        if (!paymentsByBooking[bId]) {
+          paymentsByBooking[bId] = [];
+        }
+        paymentsByBooking[bId].push(p);
+      });
+    }
+
     const headers = [
-      "Applied On", "Status", "Guest House", "User Name", "User Email", "User Phone",
-      "Check In", "Check Out", "Room", "Bed", "Special Requests"
+      "Booking ID", "Applied On", "Status", "Guest House", "User Name", "User Email", "User Phone",
+      "Check In", "Check Out", "Room", "Bed", "Amount Paid (INR)", "Payment Method", "Taxes (INR)", "Special Requests"
     ];
 
     const escapeValue = (value) => {
@@ -567,28 +594,67 @@ export const exportDailyBookings = async (req, res) => {
       return `"${stringValue.replace(/"/g, '""')}"`;
     };
 
-    const rows = bookings.map((b) => [
-      escapeValue(new Date(b.createdAt).toISOString()),
-      escapeValue(b.status),
-      escapeValue(b.guestHouseId?.guestHouseName || ""),
-      escapeValue(`${b.userId?.firstName || ""} ${b.userId?.lastName || ""}`.trim()),
-      escapeValue(b.userId?.email || ""),
-      escapeValue(b.userId?.phone || ""),
-      escapeValue(new Date(b.checkIn).toISOString()),
-      escapeValue(new Date(b.checkOut).toISOString()),
-      escapeValue(formatBookingRoomsLabel(b)),
-      escapeValue(b.bedId?.bedNumber ? `Bed ${b.bedId.bedNumber} (${b.bedId.bedType})` : ""),
-      escapeValue(b.specialRequests || ""),
-    ]);
+    const rows = bookings.map((b) => {
+      const payments = paymentsByBooking[String(b._id)] || [];
+      const totalPaid = payments.reduce((sum, p) => sum + (Number(p.amountPaid) || 0), 0);
+      const totalTaxes = payments.reduce((sum, p) => sum + (Number(p.taxesTotal) || 0), 0);
+      const methods = [...new Set(payments.map(p => p.paymentMethod).filter(Boolean))].join('; ');
+
+      return [
+        escapeValue(b.bookingId || `BK-${String(b._id).slice(-8).toUpperCase()}`),
+        escapeValue(b.createdAt ? new Date(b.createdAt).toISOString() : ""),
+        escapeValue(b.status || ""),
+        escapeValue(b.guestHouseId?.guestHouseName || ""),
+        escapeValue(`${b.userId?.firstName || ""} ${b.userId?.lastName || ""}`.trim()),
+        escapeValue(b.userId?.email || ""),
+        escapeValue(b.userId?.phone || ""),
+        escapeValue(b.checkIn ? new Date(b.checkIn).toISOString() : ""),
+        escapeValue(b.checkOut ? new Date(b.checkOut).toISOString() : ""),
+        escapeValue(formatBookingRoomsLabel(b)),
+        escapeValue(b.bedId?.bedNumber ? `Bed ${b.bedId.bedNumber} (${b.bedId.bedType})` : ""),
+        escapeValue(totalPaid ? totalPaid.toFixed(2) : "0.00"),
+        escapeValue(methods || "—"),
+        escapeValue(totalTaxes ? totalTaxes.toFixed(2) : "0.00"),
+        escapeValue(b.specialRequests || ""),
+      ];
+    });
 
     const csvContent = [headers.join(","), ...rows.map((row) => row.join(","))].join("\n");
 
+    const filename = date ? `bookings-${date}.csv` : `bookings-transactions-${new Date().toISOString().slice(0, 10)}.csv`;
     res.setHeader("Content-Type", "text/csv");
-    res.setHeader("Content-Disposition", `attachment; filename="bookings-${date}.csv"`);
+    res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
     return res.status(200).send(csvContent);
   } catch (error) {
     console.error("Error exporting daily bookings:", error);
     return res.status(500).json({ success: false, error: "Server error while exporting bookings" });
+  }
+};
+
+export const getUserBookingHistory = async (req, res) => {
+  try {
+    const { Booking } = req.tenantModels;
+    const userId = req.params.userId || req.body.userId;
+    if (!userId) {
+      return res.status(400).json({ success: false, message: "User ID is required" });
+    }
+
+    const bookings = await Booking.find({ userId })
+      .populate("guestHouseId", "guestHouseId guestHouseName location")
+      .populate("roomIds", "roomNumber roomType price")
+      .populate("bedId", "bedNumber bedType")
+      .sort({ createdAt: -1 })
+      .lean();
+
+    const formattedBookings = bookings.map((b) => ({
+      ...b,
+      bookingId: b.bookingId || `BK-${String(b._id).slice(-8).toUpperCase()}`,
+    }));
+
+    return res.status(200).json({ success: true, bookings: formattedBookings });
+  } catch (error) {
+    console.error("Error fetching user booking history:", error);
+    return res.status(500).json({ success: false, message: "Server error fetching user booking history" });
   }
 };
 
@@ -603,7 +669,12 @@ export const getMyBookings = async (req, res) => {
       .sort({ createdAt: -1 })
       .lean();
 
-    res.json({ bookings });
+    const formattedBookings = bookings.map((b) => ({
+      ...b,
+      bookingId: b.bookingId || `BK-${String(b._id).slice(-8).toUpperCase()}`,
+    }));
+
+    res.json({ bookings: formattedBookings });
   } catch (error) {
     console.error("Error fetching user bookings:", error);
     res.status(500).json({ message: "Server error fetching user bookings" });
@@ -936,8 +1007,8 @@ export const getApprovedBookingsForCalendar = async (req, res) => {
 
 export const getBookingById = async (req, res) => {
   try {
-    const { Booking } = req.tenantModels;
-    const booking = await Booking.findById(req.params.id)
+    const { Booking, User } = req.tenantModels;
+    let booking = await Booking.findById(req.params.id)
       .populate("userId", "firstName lastName email phone address dateOfBirth gender nationality identityType identityNumber emergencyContactName emergencyContactPhone")
       .populate("guestHouseId", "guestHouseId guestHouseName location")
       .populate("roomIds", "roomNumber roomType _id")
@@ -945,6 +1016,42 @@ export const getBookingById = async (req, res) => {
       .lean();
 
     if (!booking) return res.status(404).json({ message: "Booking not found" });
+
+    // Fallback if userId was not populated (e.g. unpopulated ObjectId or cross-tenant user)
+    if (!booking.userId || typeof booking.userId !== 'object' || !booking.userId.firstName) {
+      const rawUserId = booking.userId?._id || booking.userId;
+      if (rawUserId) {
+        let u = await User.findById(rawUserId).lean();
+        if (!u && DefaultUser) {
+          u = await DefaultUser.findById(rawUserId).lean();
+        }
+        if (u) {
+          booking.userId = u;
+        }
+      }
+    }
+
+    // Top-level property bridge for direct and legacy accesses
+    if (booking.userId && typeof booking.userId === 'object') {
+      booking.fullName = booking.fullName || `${booking.userId.firstName || ''} ${booking.userId.lastName || ''}`.trim();
+      booking.email = booking.email || booking.userId.email || '';
+      booking.phone = booking.phone || booking.userId.phone || '';
+      booking.address = booking.address || booking.userId.address || '';
+      booking.identityType = booking.identityType || booking.userId.identityType || '';
+      booking.identityNumber = booking.identityNumber || booking.userId.identityNumber || '';
+      booking.emergencyContactName = booking.emergencyContactName || booking.userId.emergencyContactName || '';
+      booking.emergencyContactPhone = booking.emergencyContactPhone || booking.userId.emergencyContactPhone || '';
+      booking.dateOfBirth = booking.dateOfBirth || booking.userId.dateOfBirth || null;
+      booking.gender = booking.gender || booking.userId.gender || '';
+      booking.nationality = booking.nationality || booking.userId.nationality || 'Indian';
+    }
+
+    if (!booking.verificationImage) {
+      const primaryGuest = booking.guests?.find((g) => g.role === 'PRIMARY');
+      if (primaryGuest?.document?.url) {
+        booking.verificationImage = primaryGuest.document.url;
+      }
+    }
 
     res.json({ booking });
   } catch (error) {

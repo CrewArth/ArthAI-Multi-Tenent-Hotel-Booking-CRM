@@ -54,7 +54,7 @@ export const HotelAdminDashboard = () => {
       accessor: 'bookingId',
       render: (b) => (
         <span style={{ fontWeight: 700, color: 'var(--ha-text-main)' }}>
-          {b.bookingId || b._id?.substring(0, 8)}
+          {b.bookingId || (b._id ? `BK-${String(b._id).slice(-8).toUpperCase()}` : '—')}
         </span>
       ),
     },

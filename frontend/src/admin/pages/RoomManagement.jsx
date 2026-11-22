@@ -1,11 +1,27 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import RoomFormModal from '../components/RoomFormModel';
 import { toast } from 'react-toastify';
 import api from '../../utils/api';
 import { RupeeIcon } from '../../common/icons';
-
 import { getStoredUser } from '../../utils/auth';
+import { 
+  DoorOpen, 
+  Tag, 
+  Users, 
+  Percent, 
+  IndianRupee, 
+  Receipt, 
+  Activity, 
+  Settings, 
+  Edit2, 
+  Power, 
+  Trash2,
+  Search,
+  X,
+  Plus
+} from 'lucide-react';
+import DynamicTable, { StatusBadge, ActionButton } from '../../components/DynamicTable';
 
 const RoomManagement = () => {
   const [searchParams] = useSearchParams();
@@ -26,6 +42,7 @@ const RoomManagement = () => {
   const [guestHouses, setGuestHouses]   = useState(isScopedAdmin && typeof rawAssigned === 'object' && rawAssigned ? [rawAssigned] : []);
   const [selectedGHId, setSelectedGHId] = useState(ghFromQuery || (isScopedAdmin && assignedId ? assignedId : null));
   const [loading, setLoading]           = useState(false);
+  const [search, setSearch]             = useState('');
   const [subUsage, setSubUsage]         = useState(null);
   const [togglingRoomId, setTogglingRoomId] = useState(null);
 
@@ -61,68 +78,73 @@ const RoomManagement = () => {
     } catch (err) { console.error(err); }
   };
 
-  const fetchGuestHouse = async (id) => {
-    if (!id) { setGuestHouse(null); return; }
-    try {
-      const res = await api.get(`/api/guesthouses/${id}`);
-      setGuestHouse(res.data.guestHouse || null);
-    } catch (err) { setGuestHouse(null); }
-  };
-
-  const fetchRooms = async (ghId) => {
-    if (!ghId) { setRooms([]); return; }
-    try {
-      setLoading(true);
-      const res = await api.post(`/api/rooms/by-guesthouse`, { guestHouseId: ghId });
-      setRooms(res.data.rooms || []);
-    } catch (err) { setRooms([]); }
-    finally { setLoading(false); }
-  };
-
   useEffect(() => {
     fetchGuestHouses();
     fetchSubUsage();
-    if (ghFromQuery) { setSelectedGHId(ghFromQuery); fetchGuestHouse(ghFromQuery); fetchRooms(ghFromQuery); }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ghFromQuery]);
+  }, []);
+
+  const fetchRooms = async (ghId) => {
+    if (!ghId) { setRooms([]); setGuestHouse(null); return; }
+    setLoading(true);
+    try {
+      const res = await api.post('/api/rooms/by-guesthouse', { guestHouseId: ghId });
+      setRooms(res.data.rooms || []);
+      setGuestHouse(res.data.guestHouse || null);
+    } catch (err) {
+      console.error(err);
+      toast.error('Failed to load rooms');
+      setRooms([]);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
-    if (selectedGHId) { fetchGuestHouse(selectedGHId); fetchRooms(selectedGHId); }
-    else { setGuestHouse(null); setRooms([]); }
+    if (selectedGHId) {
+      fetchRooms(selectedGHId);
+    } else {
+      setRooms([]);
+      setGuestHouse(null);
+    }
   }, [selectedGHId]);
 
   const planName = subUsage?.plan || 'BASIC';
   const maxRoomsPerHotel = subUsage?.limits?.maxRoomsPerHotel ?? 10;
   const currentRoomCount = rooms.length;
-  const isRoomLimitReached = Boolean(selectedGHId) && currentRoomCount >= maxRoomsPerHotel;
+  const isRoomLimitReached = currentRoomCount >= maxRoomsPerHotel;
+  const roomHoverMessage = isRoomLimitReached
+    ? `Subscription limit reached: Your ${planName} plan allows a maximum of ${maxRoomsPerHotel} room(s) per hotel. Please upgrade your plan.`
+    : '';
 
-  const roomHoverMessage = !selectedGHId
-    ? 'Please select a hotel first'
-    : isRoomLimitReached
-      ? `Subscription limit reached: Your ${planName} plan allows a maximum of ${maxRoomsPerHotel} room(s) per hotel. Please upgrade your plan.`
-      : '';
-
-  const handleAdd = async (newRoom) => {
+  const handleAdd = async (formData) => {
+    if (!selectedGHId) { toast.error('No hotel selected'); return; }
+    formData.guestHouseId = selectedGHId;
     try {
-      await api.post('/api/rooms', { ...newRoom, roomType: newRoom.roomType || 'Standard', guestHouseId: selectedGHId });
-      toast.success('Room created successfully');
+      await api.post('/api/rooms', formData);
+      toast.success('Room added');
+      setIsModalOpen(false);
       fetchRooms(selectedGHId);
       fetchSubUsage();
-    } catch (err) { toast.error(err?.response?.data?.message || 'Failed to add room'); }
+    } catch (err) {
+      toast.error(err?.response?.data?.message || err?.response?.data?.error || 'Failed to add room');
+    }
   };
 
-  const handleEdit = async (updated) => {
+  const handleEdit = async (formData) => {
     try {
-      await api.put(`/api/rooms/${selectedRoom._id}`, { ...updated, roomType: updated.roomType || 'Standard' });
+      await api.put(`/api/rooms/${selectedRoom._id}`, formData);
       toast.success('Room updated');
+      setIsModalOpen(false);
+      setSelectedRoom(null);
       fetchRooms(selectedGHId);
-    } catch (err) { toast.error(err?.response?.data?.message || 'Failed to update room'); }
+    } catch (err) {
+      toast.error(err?.response?.data?.message || err?.response?.data?.error || 'Failed to update room');
+    }
   };
 
   const toggleAvailability = async (roomId, current) => {
     const nextAvailability = !current;
 
-    // 1. Optimistic in-place update for instant UI feedback without table reload
     setRooms((prevRooms) =>
       prevRooms.map((r) =>
         r._id === roomId ? { ...r, isAvailable: nextAvailability } : r
@@ -131,12 +153,10 @@ const RoomManagement = () => {
     setTogglingRoomId(roomId);
 
     try {
-      // 2. Perform API call in background
       await api.patch(`/api/rooms/${roomId}/availability`, { isAvailable: nextAvailability });
       toast.success(`Room marked as ${nextAvailability ? 'Available' : 'Maintenance'}`);
     } catch (err) {
       console.error('toggleAvailability error:', err);
-      // 3. Rollback local state on error
       setRooms((prevRooms) =>
         prevRooms.map((r) =>
           r._id === roomId ? { ...r, isAvailable: current } : r
@@ -158,24 +178,147 @@ const RoomManagement = () => {
     } catch (err) { toast.error(err?.response?.data?.message || 'Failed to delete room'); }
   };
 
+  const columns = useMemo(() => [
+    {
+      key: 'roomNumber',
+      header: 'Room No.',
+      icon: <DoorOpen size={13} />,
+      width: '130px',
+      align: 'left',
+      render: (r) => (
+        <span style={{ fontWeight: '700', color: '#0f172a' }}>
+          Room {r.roomNumber}
+        </span>
+      ),
+    },
+    {
+      key: 'roomType',
+      header: 'Room Type',
+      icon: <Tag size={13} />,
+      minWidth: '150px',
+      align: 'left',
+      render: (r) => (
+        <span style={{ textTransform: 'capitalize', fontWeight: '500' }}>
+          {r.roomType || 'Standard'}
+        </span>
+      ),
+    },
+    {
+      key: 'roomCapacity',
+      header: 'Capacity',
+      icon: <Users size={13} />,
+      align: 'center',
+      width: '110px',
+      render: (r) => (
+        <span style={{ fontWeight: '600', color: '#475569' }}>
+          {r.roomCapacity} guests
+        </span>
+      ),
+    },
+    {
+      key: 'price',
+      header: 'Price (night)',
+      icon: <IndianRupee size={13} />,
+      width: '130px',
+      align: 'right',
+      render: (r) => (
+        <span style={{ color: '#475569', fontWeight: '500' }}>
+          {r.price ? `${RupeeIcon}${r.price.toLocaleString('en-IN')}` : '—'}
+        </span>
+      ),
+    },
+    {
+      key: 'discountPercentage',
+      header: 'Discount',
+      icon: <Percent size={13} />,
+      width: '110px',
+      align: 'center',
+      render: (r) => (
+        <span style={{ color: r.discountPercentage ? '#059669' : '#94a3b8', fontWeight: r.discountPercentage ? '600' : '400' }}>
+          {r.discountPercentage ? `${r.discountPercentage}%` : '—'}
+        </span>
+      ),
+    },
+    {
+      key: 'finalPrice',
+      header: 'Final Price',
+      icon: <Receipt size={13} />,
+      width: '130px',
+      align: 'right',
+      render: (r) => {
+        const price = r.price ?? 0;
+        const discount = r.discountPercentage ?? 0;
+        const finalPrice = price - (price * discount) / 100;
+        return (
+          <span style={{ fontWeight: '700', color: '#0f172a' }}>
+            {price ? `${RupeeIcon}${finalPrice.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` : '—'}
+          </span>
+        );
+      },
+    },
+    {
+      key: 'isAvailable',
+      header: 'Availability',
+      icon: <Activity size={13} />,
+      width: '140px',
+      align: 'center',
+      render: (r) => (
+        <StatusBadge 
+          status={r.isAvailable ? 'available' : 'maintenance'} 
+          label={r.isAvailable ? 'Available' : 'Maintenance'} 
+        />
+      ),
+    },
+    {
+      key: 'actions',
+      header: 'Actions',
+      icon: <Settings size={13} />,
+      align: 'right',
+      width: '270px',
+      minWidth: '270px',
+      render: (r) => (
+        <div className="dt-actions-group" style={{ justifyContent: 'flex-end' }}>
+          <ActionButton
+            icon={<Edit2 size={13} />}
+            label="Edit"
+            variant="edit"
+            onClick={() => { setSelectedRoom(r); setIsModalOpen(true); }}
+          />
+          <ActionButton
+            icon={<Power size={13} />}
+            label={r.isAvailable ? 'Maintenance' : 'Activate'}
+            variant="toggle"
+            disabled={togglingRoomId === r._id}
+            onClick={() => toggleAvailability(r._id, r.isAvailable)}
+          />
+          <ActionButton
+            icon={<Trash2 size={13} />}
+            label="Delete"
+            variant="delete"
+            onClick={() => deleteRoom(r._id)}
+          />
+        </div>
+      ),
+    },
+  ], [togglingRoomId]);
+
   return (
     <div className="page-root">
       {/* Header */}
       <div className="page-header-row">
-        <div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '16px', flexWrap: 'wrap' }}>
           <h1 className="page-title">Room Management</h1>
-          <p className="page-subtitle">
-            {guestHouse ? guestHouse.guestHouseName : selectedGHId ? 'Loading…' : 'Select a hotel to view rooms'}
-          </p>
-        </div>
-        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
           {selectedGHId && subUsage && (
             <span style={{ fontSize: '0.82rem', color: '#64748b', fontWeight: '500' }}>
               Plan: <strong style={{ color: '#1e293b' }}>{planName}</strong> ({currentRoomCount}/{maxRoomsPerHotel} Rooms)
             </span>
           )}
+        </div>
+
+        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
+          {/* Hotel Filter */}
           <select
-            className="toolbar-select"
+            className="dynamic-table-filter-select"
             value={selectedGHId || ''}
             disabled={isHotelAdmin || (isScopedAdmin && Boolean(selectedGHId))}
             style={isHotelAdmin || (isScopedAdmin && Boolean(selectedGHId)) ? { opacity: 0.85, cursor: 'not-allowed' } : {}}
@@ -188,82 +331,61 @@ const RoomManagement = () => {
               </option>
             ))}
           </select>
+
+          {/* Search Box */}
+          <div className="dynamic-table-search-box">
+            <Search size={15} className="dynamic-table-search-icon" />
+            <input
+              type="text"
+              className="dynamic-table-search-input"
+              placeholder="Search rooms by number, type..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+            {search && (
+              <button
+                type="button"
+                className="dynamic-table-search-clear"
+                onClick={() => setSearch('')}
+                title="Clear search"
+              >
+                <X size={14} />
+              </button>
+            )}
+          </div>
+
+          {/* Add Room Button */}
           <button
+            type="button"
             className="btn-primary-cta"
             disabled={!selectedGHId || isRoomLimitReached}
             title={roomHoverMessage}
-            style={(!selectedGHId || isRoomLimitReached) ? { opacity: 0.5, cursor: 'not-allowed' } : {}}
+            style={{ 
+              padding: '8px 16px', 
+              fontSize: '0.875rem', 
+              ...((!selectedGHId || isRoomLimitReached) ? { opacity: 0.5, cursor: 'not-allowed' } : {}) 
+            }}
             onClick={() => {
               if (!selectedGHId) { alert('Please select a Hotel first.'); return; }
               setIsModalOpen(true);
             }}
           >
-            + Add Room {isRoomLimitReached && `(${currentRoomCount}/${maxRoomsPerHotel})`}
+            <Plus size={16} />
+            Add Room {isRoomLimitReached && `(${currentRoomCount}/${maxRoomsPerHotel})`}
           </button>
         </div>
       </div>
 
-      {/* Table */}
-      <div className="table-scroll">
-        {loading ? (
-          <div style={{ padding: '1.5rem', color: '#64748b' }}>Loading rooms…</div>
-        ) : (
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>Room No.</th>
-                <th>Room Type</th>
-                <th>Capacity</th>
-                <th>Price (per night)</th>
-                <th>Discount</th>
-                <th>Final Price</th>
-                <th>Availability</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rooms.length === 0 ? (
-                <tr><td colSpan="8" className="table-empty">No rooms found. Select a hotel or add a new room.</td></tr>
-              ) : (
-                rooms.map((room) => {
-                  const price    = room.price    ?? 0;
-                  const discount = room.discountPercentage ?? 0;
-                  const finalPrice = price - (price * discount) / 100;
-
-                  return (
-                  <tr key={room._id}>
-                    <td>Room {room.roomNumber}</td>
-                    <td style={{ textTransform: 'capitalize' }}>{room.roomType || '—'}</td>
-                    <td>{room.roomCapacity}</td>
-                    <td>{price ? `${RupeeIcon}${price.toLocaleString('en-IN')}` : '—'}</td>
-                    <td>{discount ? `${discount}%` : '—'}</td>
-                    <td>{price ? `${RupeeIcon}${finalPrice.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` : '—'}</td>
-                    <td>
-                      <span className={`badge ${room.isAvailable ? 'active' : 'maintenance'}`}>
-                        {room.isAvailable ? 'Available' : 'Maintenance'}
-                      </span>
-                    </td>
-                    <td>
-                      <div className="actions-cell">
-                        <button className="btn-action edit" aria-label="Edit room" title="Edit room" onClick={() => { setSelectedRoom(room); setIsModalOpen(true); }} />
-                        <button
-                          className={`btn-action toggle ${room.isAvailable ? 'maintenance' : 'activate'}`}
-                          aria-label={room.isAvailable ? 'Set room to maintenance' : 'Activate room'}
-                          title={room.isAvailable ? 'Set room to maintenance' : 'Activate room'}
-                          disabled={togglingRoomId === room._id}
-                          onClick={() => toggleAvailability(room._id, room.isAvailable)}
-                        />
-                        <button className="btn-action delete" aria-label="Delete room" title="Delete room" onClick={() => deleteRoom(room._id)} />
-                      </div>
-                    </td>
-                  </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        )}
-      </div>
+      <DynamicTable
+        columns={columns}
+        data={rooms}
+        keyField="_id"
+        loading={loading}
+        emptyMessage={selectedGHId ? "No rooms found for this hotel." : "Please select a hotel above to view rooms."}
+        searchable={false}
+        searchValue={search}
+        searchFields={['roomNumber', 'roomType']}
+      />
 
       {isModalOpen && (
         <RoomFormModal

@@ -63,6 +63,7 @@ const AdminRoomBooking = () => {
 
   const [verificationImage, setVerificationImage] = useState(null);
   const [capturedPrimaryDoc, setCapturedPrimaryDoc] = useState(null);
+  const [existingPrimaryDoc, setExistingPrimaryDoc] = useState(null);
   const [familyMembers, setFamilyMembers] = useState([]);
   const [currentBookingId, setCurrentBookingId] = useState(editBookingId);
   const [showCaptureModal, setShowCaptureModal] = useState(false);
@@ -188,30 +189,58 @@ const AdminRoomBooking = () => {
 
         const bId = typeof b.bedId === 'object' ? b.bedId?._id : b.bedId;
 
+        const u = b.userId && typeof b.userId === 'object' ? b.userId : {};
+        const fullName = (u.firstName ? `${u.firstName} ${u.lastName || ''}`.trim() : (b.fullName || '')).trim();
+        const email = u.email || b.email || '';
+        const phone = u.phone || b.phone || '';
+        const address = u.address || b.address || '';
+        
+        const rawIdType = u.identityType || b.identityType || '';
+        const standardTypes = ['Aadhaar', 'PAN', 'Passport', 'Driving Licence', 'Voter ID', 'Other'];
+        const matchedType = standardTypes.find((t) => t.toLowerCase() === String(rawIdType).toLowerCase());
+        const identityType = matchedType || rawIdType;
+
+        const identityNumber = u.identityNumber || b.identityNumber || '';
+        const emergencyContactName = u.emergencyContactName || b.emergencyContactName || '';
+        const emergencyContactPhone = u.emergencyContactPhone || b.emergencyContactPhone || '';
+        
+        const rawDob = u.dateOfBirth || b.dateOfBirth;
+        const dateOfBirth = rawDob ? new Date(rawDob).toISOString().split('T')[0] : '';
+        const gender = u.gender || b.gender || '';
+        const nationality = u.nationality || b.nationality || 'Indian';
+
         setForm({
           guestHouseId: ghId || '',
           roomIds: rIds,
           bedId: bId || '',
           checkIn: b.checkIn ? new Date(b.checkIn).toISOString().split('T')[0] : todayStr(),
           checkOut: b.checkOut ? new Date(b.checkOut).toISOString().split('T')[0] : '',
-          fullName: b.userId?.firstName
-            ? `${b.userId.firstName} ${b.userId.lastName || ''}`.trim()
-            : b.fullName || '',
-          email: b.userId?.email || b.email || '',
-          phone: b.userId?.phone || b.phone || '',
-          dateOfBirth: b.dateOfBirth ? new Date(b.dateOfBirth).toISOString().split('T')[0] : '',
-          gender: b.gender || '',
-          nationality: b.nationality || 'Indian',
-          address: b.address || '',
-          identityType: b.identityType || '',
-          identityNumber: b.identityNumber || '',
-          emergencyContactName: b.emergencyContactName || '',
-          emergencyContactPhone: b.emergencyContactPhone || '',
+          fullName,
+          email,
+          phone,
+          dateOfBirth,
+          gender,
+          nationality,
+          address,
+          identityType,
+          identityNumber,
+          emergencyContactName,
+          emergencyContactPhone,
           specialRequests: b.specialRequests || '',
         });
 
+        const primaryDoc = b.verificationImage || b.guests?.find((g) => g.role === 'PRIMARY')?.document?.url || null;
+        if (primaryDoc) {
+          setExistingPrimaryDoc(primaryDoc);
+        }
+
         if (Array.isArray(b.familyMembers)) {
-          setFamilyMembers(b.familyMembers.map((m) => ({ ...m, image: null })));
+          const familyGuests = (b.guests || []).filter((g) => g.role === 'FAMILY_MEMBER');
+          setFamilyMembers(b.familyMembers.map((m, idx) => ({
+            ...m,
+            image: null,
+            capturedUrl: m.verificationImage || familyGuests[idx]?.document?.url || null,
+          })));
         }
       })
       .catch((err) => {
@@ -579,10 +608,14 @@ const AdminRoomBooking = () => {
                 <select name="identityType" value={form.identityType} onChange={updateForm} required>
                   <option value="">Select ID type</option>
                   <option value="Aadhaar">Aadhaar</option>
+                  <option value="PAN">PAN</option>
                   <option value="Passport">Passport</option>
                   <option value="Driving Licence">Driving Licence</option>
                   <option value="Voter ID">Voter ID</option>
                   <option value="Other">Other</option>
+                  {form.identityType && !['Aadhaar', 'PAN', 'Passport', 'Driving Licence', 'Voter ID', 'Other'].includes(form.identityType) && (
+                    <option value={form.identityType}>{form.identityType}</option>
+                  )}
                 </select>
               </label>
               <label>
@@ -592,7 +625,7 @@ const AdminRoomBooking = () => {
 
               {/* Primary Guest Document Slot with Side-by-Side Options */}
               <label>
-                Verification Document {!isEditMode && !capturedPrimaryDoc && <span>*</span>}
+                Verification Document {!isEditMode && !capturedPrimaryDoc && !existingPrimaryDoc && <span>*</span>}
                 <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', marginTop: '0.25rem' }}>
                   <input
                     type="file"
@@ -602,7 +635,7 @@ const AdminRoomBooking = () => {
                       setVerificationImage(e.target.files?.[0] || null);
                       setCapturedPrimaryDoc(null);
                     }}
-                    required={!isEditMode && !currentBookingId && !verificationImage && !capturedPrimaryDoc}
+                    required={!isEditMode && !currentBookingId && !verificationImage && !capturedPrimaryDoc && !existingPrimaryDoc}
                   />
                   <button
                     type="button"
@@ -630,6 +663,19 @@ const AdminRoomBooking = () => {
                   <small style={{ color: '#059669', display: 'flex', alignItems: 'center', gap: '0.25rem', fontWeight: 600 }}>
                     <span>✓</span> Verified via Phone QR
                   </small>
+                )}
+                {existingPrimaryDoc && !verificationImage && !capturedPrimaryDoc && (
+                  <div style={{ marginTop: '0.35rem', fontSize: '0.82rem', color: '#0369a1', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <span style={{ fontWeight: 600 }}>✓ Document on file:</span>
+                    <a
+                      href={existingPrimaryDoc}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{ color: '#2563eb', fontWeight: 600, textDecoration: 'underline' }}
+                    >
+                      View Current Document
+                    </a>
+                  </div>
                 )}
                 {!verificationImage && !capturedPrimaryDoc && (isEditMode || currentBookingId) && (
                   <small style={{ color: '#64748b' }}>Leave empty to keep existing image</small>
@@ -694,10 +740,18 @@ const AdminRoomBooking = () => {
                     </button>
                   </div>
                   {m.image && <small>{m.image.name}</small>}
-                  {m.capturedUrl && (
-                    <small style={{ color: '#059669', display: 'flex', alignItems: 'center', gap: '0.25rem', fontWeight: 600 }}>
-                      <span>✓</span> Captured via Phone QR
-                    </small>
+                  {m.capturedUrl && !m.image && (
+                    <div style={{ marginTop: '0.25rem', fontSize: '0.8rem', color: '#0369a1', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <span style={{ color: '#059669', fontWeight: 600 }}>✓ Document on file:</span>
+                      <a
+                        href={m.capturedUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{ color: '#2563eb', fontWeight: 600, textDecoration: 'underline' }}
+                      >
+                        View Document
+                      </a>
+                    </div>
                   )}
                 </label>
               </div>
@@ -749,7 +803,7 @@ const AdminRoomBooking = () => {
               <div className="arb-review-grid">
                 <div><span>ID Type</span><strong>{form.identityType || '—'}</strong></div>
                 <div><span>ID Number</span><strong>{form.identityNumber || '—'}</strong></div>
-                <div><span>Verification Doc</span><strong>{capturedPrimaryDoc ? '✓ Captured via Phone QR' : verificationImage ? verificationImage.name : (isEditMode ? 'Existing Image' : '—')}</strong></div>
+                <div><span>Verification Doc</span><strong>{capturedPrimaryDoc ? '✓ Captured via Phone QR' : verificationImage ? verificationImage.name : existingPrimaryDoc ? '✓ Existing Document on file' : (isEditMode ? 'Existing Image' : '—')}</strong></div>
                 <div><span>Emergency Contact</span><strong>{form.emergencyContactName || '—'}</strong></div>
                 <div><span>Emergency Phone</span><strong>{form.emergencyContactPhone || '—'}</strong></div>
                 {form.specialRequests && <div className="full"><span>Special Requests</span><strong>{form.specialRequests}</strong></div>}

@@ -77,8 +77,8 @@ table {
   font-size: var(--table-font-size);
 }
 
-table:not([class*="fc-"]) th,
-table:not([class*="fc-"]) td {
+table:not([class*="fc-"]):not(.dynamic-table) th,
+table:not([class*="fc-"]):not(.dynamic-table) td {
   padding: var(--table-cell-block) var(--table-cell-inline) !important;
   text-align: left;
   vertical-align: middle;
@@ -88,17 +88,17 @@ table:not([class*="fc-"]) td {
   overflow-wrap: anywhere;
 }
 
-table:not([class*="fc-"]) thead th {
+table:not([class*="fc-"]):not(.dynamic-table) thead th {
   color: #475569;
   font-size: 0.75rem;
   font-weight: 700;
   white-space: normal;
 }
 
-table:not([class*="fc-"]) tbody tr:last-child td {
+table:not([class*="fc-"]):not(.dynamic-table) tbody tr:last-child td {
   border-bottom: 0 !important;
 }
 
-table:not([class*="fc-"]) tbody tr:is(:hover, :focus-within) td {
+table:not([class*="fc-"]):not(.dynamic-table) tbody tr:is(:hover, :focus-within) td {
   background-color: #f8fafc;
 }

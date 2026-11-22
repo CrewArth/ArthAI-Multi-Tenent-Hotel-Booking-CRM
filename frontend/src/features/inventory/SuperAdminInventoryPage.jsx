@@ -1,8 +1,25 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useMemo } from 'react';
 import { toast } from 'react-toastify';
 import api from '../../utils/api';
 import { inventoryUnits } from '../../utils/svgutils';
 import EditInventoryItemModal from './EditInventoryItemModal';
+import DynamicTable, { StatusBadge, ActionButton, AvatarCell } from '../../components/DynamicTable';
+import { 
+  Hash, 
+  Tag, 
+  Package, 
+  Layers, 
+  Scale, 
+  Building, 
+  Activity, 
+  IndianRupee, 
+  Settings, 
+  Edit2, 
+  Trash2, 
+  User, 
+  Check, 
+  X as XIcon 
+} from 'lucide-react';
 import './inventory.css';
 
 const INITIAL_FORM = { name: '', initials: '', description: '', unit: 'piece', quantity: '', price: '0', costPrice: '', isChargeable: false, scope: 'central', guestHouseId: '' };
@@ -135,25 +152,325 @@ export default function SuperAdminInventoryPage() {
   </section>;
 }
 
-export function InventoryTable({ inventory, loading, page, pages, onPage, showHotel = false, showCostPrice = false, selectable = false, selection = {}, onSelect, onEdit, onDelete }) {
+export function InventoryTable({ 
+  inventory, 
+  loading, 
+  page, 
+  pages, 
+  onPage, 
+  showHotel = false, 
+  showCostPrice = false, 
+  selectable = false, 
+  selection = {}, 
+  onSelect, 
+  onEdit, 
+  onDelete 
+}) {
   const showActions = Boolean(onEdit && onDelete);
-  const columns = 7 + Number(showHotel) + Number(showCostPrice) + Number(selectable) + Number(showActions);
-  return <div className="inventory-card"><div className="inventory-table-wrap"><table><thead><tr><th>Sr No.</th>{selectable && <th>Select</th>}<th>Initials</th><th>Item</th><th>Available</th><th>Unit</th>{showHotel && <th>Location</th>}<th>Charge</th><th>Price</th>{showCostPrice && <th>Cost Price</th>}{showActions && <th>Actions</th>}</tr></thead><tbody>
-    {loading ? <tr><td colSpan={columns}>Loading...</td></tr> : inventory.length === 0 ? <tr><td colSpan={columns}>No inventory found.</td></tr> : inventory.map((entry, index) => <tr key={entry._id}>
-      <td>{(page - 1) * PAGE_SIZE + index + 1}</td>
-      {selectable && <td><input type="checkbox" checked={Boolean(selection[entry.itemId?._id])} onChange={(event) => onSelect(entry, event.target.checked)} /></td>}
-      <td><span className="inventory-initials">{entry.itemId?.initials || '—'}</span></td>
-      <td>{entry.itemId?.name || 'Deleted item'}</td><td>{entry.quantity}</td><td>{entry.itemId?.unit || '-'}</td>
-      {showHotel && <td>{entry.guestHouseId?.guestHouseName || 'Central'}</td>}
-      <td><span className={`inventory-charge ${entry.itemId?.isChargeable === false ? 'free' : 'paid'}`}>{entry.itemId?.isChargeable === false ? 'Free' : 'Chargeable'}</span></td>
-      <td>{entry.itemId?.isChargeable === false ? 'Free' : Number(entry.price || 0).toFixed(2)}</td>
-      {showCostPrice && <td>{Number(entry.costPrice || 0).toFixed(2)}</td>}
-      {showActions && <td><div className="inventory-row-actions"><button type="button" className="inventory-icon-action edit" aria-label={`Edit ${entry.itemId?.name || 'item'}`} title="Edit item" disabled={!entry.itemId} onClick={() => onEdit(entry)} /><button type="button" className="inventory-icon-action delete" aria-label={`Delete ${entry.itemId?.name || 'item'} from inventory`} title="Delete item" onClick={() => onDelete(entry)} /></div></td>}
-    </tr>)}</tbody></table></div><Pagination page={page} pages={pages} onPage={onPage} /></div>;
+
+  const columns = useMemo(() => {
+    const cols = [];
+
+    cols.push({
+      key: '_srNo',
+      header: 'Sr.',
+      icon: <Hash size={13} />,
+      width: '65px',
+      align: 'center',
+      render: (_, index) => (
+        <span style={{ fontWeight: '600', color: '#64748b' }}>
+          {(page - 1) * PAGE_SIZE + index + 1}
+        </span>
+      ),
+    });
+
+    if (selectable) {
+      cols.push({
+        key: '_select',
+        header: 'Select',
+        width: '60px',
+        align: 'center',
+        render: (entry) => (
+          <input
+            type="checkbox"
+            className="dynamic-table-checkbox"
+            checked={Boolean(selection[entry.itemId?._id])}
+            onChange={(e) => onSelect?.(entry, e.target.checked)}
+            aria-label={`Select ${entry.itemId?.name || 'item'}`}
+          />
+        ),
+      });
+    }
+
+    cols.push(
+      {
+        key: 'initials',
+        header: 'Initials',
+        icon: <Tag size={13} />,
+        width: '85px',
+        align: 'center',
+        render: (entry) => (
+          <span className="inventory-initials">
+            {entry.itemId?.initials || '—'}
+          </span>
+        ),
+      },
+      {
+        key: 'name',
+        header: 'Item',
+        icon: <Package size={13} />,
+        minWidth: '180px',
+        align: 'left',
+        render: (entry) => (
+          <div>
+            <div style={{ fontWeight: '600', color: '#0f172a' }}>
+              {entry.itemId?.name || 'Deleted item'}
+            </div>
+            {entry.itemId?.description && (
+              <div style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '2px' }}>
+                {entry.itemId.description}
+              </div>
+            )}
+          </div>
+        ),
+      },
+      {
+        key: 'quantity',
+        header: 'Available',
+        icon: <Layers size={13} />,
+        width: '100px',
+        align: 'center',
+        render: (entry) => (
+          <span style={{ fontWeight: '700', color: '#0f172a' }}>
+            {entry.quantity}
+          </span>
+        ),
+      },
+      {
+        key: 'unit',
+        header: 'Unit',
+        icon: <Scale size={13} />,
+        width: '90px',
+        align: 'center',
+        render: (entry) => (
+          <span style={{ color: '#475569', textTransform: 'capitalize' }}>
+            {entry.itemId?.unit || '—'}
+          </span>
+        ),
+      }
+    );
+
+    if (showHotel) {
+      cols.push({
+        key: 'hotel',
+        header: 'Location',
+        icon: <Building size={13} />,
+        width: '140px',
+        align: 'left',
+        render: (entry) => (
+          <span style={{ fontWeight: '500', color: '#334155' }}>
+            {entry.guestHouseId?.guestHouseName || 'Central'}
+          </span>
+        ),
+      });
+    }
+
+    cols.push(
+      {
+        key: 'charge',
+        header: 'Charge',
+        icon: <Activity size={13} />,
+        width: '120px',
+        align: 'center',
+        render: (entry) => (
+          <StatusBadge 
+            status={entry.itemId?.isChargeable === false ? 'available' : 'warning'} 
+            label={entry.itemId?.isChargeable === false ? 'Free' : 'Chargeable'} 
+          />
+        ),
+      },
+      {
+        key: 'price',
+        header: 'Price',
+        icon: <IndianRupee size={13} />,
+        width: '110px',
+        align: 'right',
+        render: (entry) => (
+          <span style={{ fontWeight: '600', color: '#0f172a' }}>
+            {entry.itemId?.isChargeable === false ? 'Free' : `₹${Number(entry.price || 0).toFixed(2)}`}
+          </span>
+        ),
+      }
+    );
+
+    if (showCostPrice) {
+      cols.push({
+        key: 'costPrice',
+        header: 'Cost Price',
+        icon: <IndianRupee size={13} />,
+        width: '110px',
+        align: 'right',
+        render: (entry) => (
+          <span style={{ color: '#475569' }}>
+            ₹{Number(entry.costPrice || 0).toFixed(2)}
+          </span>
+        ),
+      });
+    }
+
+    if (showActions) {
+      cols.push({
+        key: 'actions',
+        header: 'Actions',
+        icon: <Settings size={13} />,
+        width: '160px',
+        minWidth: '160px',
+        align: 'right',
+        render: (entry) => (
+          <div className="dt-actions-group" style={{ justifyContent: 'flex-end' }}>
+            <ActionButton
+              icon={<Edit2 size={13} />}
+              label="Edit"
+              variant="edit"
+              disabled={!entry.itemId}
+              onClick={() => onEdit?.(entry)}
+            />
+            <ActionButton
+              icon={<Trash2 size={13} />}
+              label="Delete"
+              variant="delete"
+              onClick={() => onDelete?.(entry)}
+            />
+          </div>
+        ),
+      });
+    }
+
+    return cols;
+  }, [page, selectable, selection, showHotel, showCostPrice, showActions, onSelect, onEdit, onDelete]);
+
+  return (
+    <DynamicTable
+      columns={columns}
+      data={inventory}
+      keyField="_id"
+      loading={loading}
+      emptyMessage="No inventory found."
+      searchable={false}
+      serverPagination={{
+        page,
+        totalPages: pages,
+        totalRows: pages * PAGE_SIZE,
+        limit: PAGE_SIZE,
+        onPageChange: onPage,
+      }}
+    />
+  );
 }
 
 function RequestTable({ requests, loading, page, pages, onPage, onReview }) {
-  return <div className="inventory-card"><div className="inventory-table-wrap"><table><thead><tr><th>Hotel</th><th>Items</th><th>Requested By</th><th>Status</th><th>Actions</th></tr></thead><tbody>{loading ? <tr><td colSpan="5">Loading...</td></tr> : requests.length === 0 ? <tr><td colSpan="5">No item requests found.</td></tr> : requests.map((request) => <tr key={request._id}><td>{request.guestHouseId?.guestHouseName || '-'}</td><td>{request.items.map((item) => `${item.itemId?.name || 'Item'} × ${item.quantity} @ ${Number(item.price).toFixed(2)}`).join(', ')}</td><td>{`${request.requestedBy?.firstName || ''} ${request.requestedBy?.lastName || ''}`.trim() || request.requestedBy?.email || '-'}</td><td><span className={`inventory-status ${request.status.toLowerCase()}`}>{request.status}</span></td><td>{request.status === 'PENDING' && <><button className="inventory-approve" onClick={() => onReview(request._id, 'approve')}>Approve</button><button className="inventory-decline" onClick={() => onReview(request._id, 'cancel')}>Cancel</button></>}</td></tr>)}</tbody></table></div><Pagination page={page} pages={pages} onPage={onPage} /></div>;
+  const columns = useMemo(() => [
+    {
+      key: 'hotel',
+      header: 'Hotel',
+      icon: <Building size={13} />,
+      width: '150px',
+      align: 'left',
+      render: (request) => (
+        <span style={{ fontWeight: '600', color: '#0f172a' }}>
+          {request.guestHouseId?.guestHouseName || '—'}
+        </span>
+      ),
+    },
+    {
+      key: 'items',
+      header: 'Items',
+      icon: <Package size={13} />,
+      minWidth: '220px',
+      align: 'left',
+      render: (request) => (
+        <span style={{ color: '#334155', fontSize: '0.8125rem' }}>
+          {request.items?.map((item) => `${item.itemId?.name || 'Item'} × ${item.quantity} @ ₹${Number(item.price).toFixed(2)}`).join(', ') || '—'}
+        </span>
+      ),
+    },
+    {
+      key: 'requestedBy',
+      header: 'Requested By',
+      icon: <User size={13} />,
+      width: '190px',
+      align: 'left',
+      render: (request) => (
+        <AvatarCell
+          name={`${request.requestedBy?.firstName || ''} ${request.requestedBy?.lastName || ''}`.trim() || request.requestedBy?.email || 'User'}
+          subtitle={request.requestedBy?.email || null}
+        />
+      ),
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      icon: <Activity size={13} />,
+      width: '130px',
+      align: 'center',
+      render: (request) => (
+        <StatusBadge 
+          status={request.status?.toLowerCase()} 
+          label={request.status} 
+        />
+      ),
+    },
+    {
+      key: 'actions',
+      header: 'Actions',
+      icon: <Settings size={13} />,
+      width: '180px',
+      minWidth: '180px',
+      align: 'right',
+      render: (request) => (
+        <div className="dt-actions-group" style={{ justifyContent: 'flex-end' }}>
+          {request.status === 'PENDING' ? (
+            <>
+              <ActionButton
+                icon={<Check size={13} />}
+                label="Approve"
+                variant="approve"
+                onClick={() => onReview?.(request._id, 'approve')}
+              />
+              <ActionButton
+                icon={<XIcon size={13} />}
+                label="Cancel"
+                variant="reject"
+                onClick={() => onReview?.(request._id, 'cancel')}
+              />
+            </>
+          ) : (
+            <span style={{ color: '#94a3b8', fontSize: '0.8rem' }}>No actions</span>
+          )}
+        </div>
+      ),
+    },
+  ], [onReview]);
+
+  return (
+    <DynamicTable
+      columns={columns}
+      data={requests}
+      keyField="_id"
+      loading={loading}
+      emptyMessage="No item requests found."
+      searchable={false}
+      serverPagination={{
+        page,
+        totalPages: pages,
+        totalRows: pages * PAGE_SIZE,
+        limit: PAGE_SIZE,
+        onPageChange: onPage,
+      }}
+    />
+  );
 }
 
-export function Pagination({ page, pages, onPage }) { return <div className="inventory-pagination"><button disabled={page <= 1} onClick={() => onPage(page - 1)}>Previous</button><span>Page {page} of {pages}</span><button disabled={page >= pages} onClick={() => onPage(page + 1)}>Next</button></div>; }
+export function Pagination({ page, pages, onPage }) { 
+  return null; 
+}

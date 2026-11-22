@@ -140,7 +140,7 @@ export const generateMonthlyRevenueByGuestHousePdf = async (data, filters, meta)
   if (rows.length === 0) {
     doc.rect(LEFT, y, TABLE_WIDTH, 25).strokeColor('#e2e8f0').lineWidth(0.5).stroke();
     doc.font('Helvetica-Oblique').fontSize(9).fillColor('#64748b')
-      .text('No approved bookings found for the selected month.', LEFT + 5, y + 8, { align: 'center', width: TABLE_WIDTH - 10 });
+      .text('No bookings found for the selected period.', LEFT + 5, y + 8, { align: 'center', width: TABLE_WIDTH - 10 });
     y += 25;
   } else {
     rows.forEach((r, index) => {

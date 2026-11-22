@@ -1,0 +1,575 @@
+/* ==========================================================================
+   DynamicTable Modern SaaS Styling (Matches Reference Specification)
+   ========================================================================== */
+
+.dynamic-table-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.04), 0 1px 2px -1px rgba(0, 0, 0, 0.03);
+  overflow: hidden;
+  margin-top: 14px;
+  margin-bottom: 24px;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+/* ── Top Toolbar ── */
+.dynamic-table-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 14px 20px;
+  border-bottom: 1px solid #f1f5f9;
+  gap: 16px;
+  flex-wrap: wrap;
+  background: #ffffff;
+}
+
+.dynamic-table-toolbar-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.dynamic-table-toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* Search Box */
+.dynamic-table-search-box {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.dynamic-table-search-icon {
+  position: absolute;
+  left: 12px;
+  color: #94a3b8;
+  pointer-events: none;
+}
+
+.dynamic-table-search-input {
+  padding: 7px 32px 7px 34px;
+  font-size: 0.825rem;
+  color: #1e293b;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  outline: none;
+  width: 220px;
+  transition: all 0.15s ease-in-out;
+}
+
+.dynamic-table-search-input:focus {
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.12);
+  width: 260px;
+}
+
+.dynamic-table-search-clear {
+  position: absolute;
+  right: 10px;
+  background: transparent;
+  border: none;
+  color: #94a3b8;
+  cursor: pointer;
+  padding: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dynamic-table-search-clear:hover {
+  color: #475569;
+}
+
+/* Filter Controls */
+.dynamic-table-filters {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.dynamic-table-filter-select {
+  padding: 6px 12px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: #334155;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  cursor: pointer;
+  outline: none;
+  transition: all 0.15s ease;
+}
+
+.dynamic-table-filter-select:hover {
+  border-color: #cbd5e1;
+}
+
+.dynamic-table-filter-select:focus {
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.12);
+}
+
+/* ── Table Container & Layout ── */
+.dynamic-table-scroll {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.dynamic-table-card .dynamic-table-root table.dynamic-table,
+.dynamic-table-root table {
+  width: 100% !important;
+  border-collapse: separate !important;
+  border-spacing: 0 !important;
+  font-family: inherit !important;
+  margin: 0 !important;
+  table-layout: auto !important;
+}
+
+/* Table Header */
+.dynamic-table-card .dynamic-table-root table.dynamic-table thead th,
+.dynamic-table-root thead th {
+  background-color: #f8fafc !important;
+  color: #475569 !important;
+  font-size: 0.775rem !important;
+  font-weight: 700 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.04em !important;
+  padding: 12px 18px !important;
+  border: none !important;
+  border-bottom: 1px solid #e2e8f0 !important;
+  white-space: nowrap !important;
+  line-height: 1.3 !important;
+  box-sizing: border-box !important;
+  vertical-align: middle !important;
+}
+
+.dynamic-table-th-content {
+  display: flex !important;
+  align-items: center;
+  gap: 6px;
+  width: 100% !important;
+  box-sizing: border-box !important;
+}
+
+.dynamic-table-th-icon {
+  color: #64748b;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+/* Table Body Cells */
+.dynamic-table-card .dynamic-table-root table.dynamic-table tbody td,
+.dynamic-table-root tbody td {
+  padding: 13px 18px !important;
+  border: none !important;
+  border-bottom: 1px solid #f1f5f9 !important;
+  font-size: 0.835rem !important;
+  color: #1e293b !important;
+  vertical-align: middle !important;
+  line-height: 1.4 !important;
+  transition: background-color 0.1s ease;
+  box-sizing: border-box !important;
+}
+
+.dynamic-table-td-content {
+  display: flex !important;
+  align-items: center;
+  width: 100% !important;
+  box-sizing: border-box !important;
+}
+
+.dynamic-table-card .dynamic-table-root table.dynamic-table tbody tr:last-child td,
+.dynamic-table-root tbody tr:last-child td {
+  border-bottom: none !important;
+}
+
+.dynamic-table-card .dynamic-table-root table.dynamic-table tbody tr:hover td,
+.dynamic-table-root tbody tr:hover td {
+  background-color: #f8fafc !important;
+}
+
+/* Checkbox Column */
+.dynamic-table-checkbox-cell {
+  width: 44px;
+  text-align: center !important;
+  padding-left: 16px !important;
+  padding-right: 8px !important;
+}
+
+.dynamic-table-checkbox {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  border: 1px solid #cbd5e1;
+  cursor: pointer;
+  accent-color: #2563eb;
+}
+
+/* ── Status Badge ── */
+.dt-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 9999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.dt-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+/* Active / Confirmed / Approved */
+.dt-status-badge.active,
+.dt-status-badge.approved,
+.dt-status-badge.confirmed,
+.dt-status-badge.available {
+  background-color: #ecfdf5;
+  color: #059669;
+  border: 1px solid #a7f3d0;
+}
+.dt-status-badge.active .dt-status-dot,
+.dt-status-badge.approved .dt-status-dot,
+.dt-status-badge.confirmed .dt-status-dot,
+.dt-status-badge.available .dt-status-dot {
+  background-color: #10b981;
+}
+
+/* Inactive / Cancelled / Rejected / Booked */
+.dt-status-badge.inactive,
+.dt-status-badge.cancelled,
+.dt-status-badge.rejected,
+.dt-status-badge.booked {
+  background-color: #fef2f2;
+  color: #dc2626;
+  border: 1px solid #fecaca;
+}
+.dt-status-badge.inactive .dt-status-dot,
+.dt-status-badge.cancelled .dt-status-dot,
+.dt-status-badge.rejected .dt-status-dot,
+.dt-status-badge.booked .dt-status-dot {
+  background-color: #ef4444;
+}
+
+/* Maintenance / Pending */
+.dt-status-badge.maintenance,
+.dt-status-badge.pending,
+.dt-status-badge.warning {
+  background-color: #fffbeb;
+  color: #d97706;
+  border: 1px solid #fde68a;
+}
+.dt-status-badge.maintenance .dt-status-dot,
+.dt-status-badge.pending .dt-status-dot,
+.dt-status-badge.warning .dt-status-dot {
+  background-color: #f59e0b;
+}
+
+/* Tag / 2FA / Info Badge */
+.dt-tag-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 0.725rem;
+  font-weight: 600;
+  background-color: #fffbeb;
+  color: #b45309;
+  border: 1px solid #fef3c7;
+}
+
+/* ── Action Buttons ── */
+.dt-actions-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+
+.dt-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 6px;
+  font-size: 0.775rem;
+  font-weight: 600;
+  background-color: #ffffff;
+  border: 1px solid #e2e8f0;
+  color: #475569;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.dt-action-btn:hover:not(:disabled) {
+  background-color: #f8fafc;
+  border-color: #cbd5e1;
+  color: #0f172a;
+}
+
+.dt-action-btn.edit:hover:not(:disabled) {
+  background-color: #eff6ff;
+  border-color: #93c5fd;
+  color: #2563eb;
+}
+
+.dt-action-btn.delete:hover:not(:disabled) {
+  background-color: #fef2f2;
+  border-color: #fca5a5;
+  color: #dc2626;
+}
+
+.dt-action-btn.approve:hover:not(:disabled) {
+  background-color: #ecfdf5;
+  border-color: #a7f3d0;
+  color: #059669;
+}
+
+.dt-action-btn.reject:hover:not(:disabled) {
+  background-color: #fef2f2;
+  border-color: #fca5a5;
+  color: #dc2626;
+}
+
+.dt-action-btn.assign:hover:not(:disabled) {
+  background-color: #f5f3ff;
+  border-color: #c4b5fd;
+  color: #7c3aed;
+}
+
+.dt-action-btn.toggle:hover:not(:disabled) {
+  background-color: #fffbeb;
+  border-color: #fde68a;
+  color: #d97706;
+}
+
+.dt-action-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Avatar Cell */
+.dt-avatar-cell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.dt-avatar-img,
+.dt-avatar-placeholder {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.dt-avatar-placeholder {
+  background: #eff6ff;
+  color: #2563eb;
+  font-weight: 700;
+  font-size: 0.75rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #bfdbfe;
+}
+
+.dt-avatar-info {
+  display: flex;
+  flex-direction: column;
+}
+
+.dt-avatar-title {
+  font-weight: 600;
+  color: #0f172a;
+  font-size: 0.85rem;
+}
+
+.dt-avatar-subtitle {
+  font-size: 0.75rem;
+  color: #64748b;
+}
+
+/* ── Pagination Footer ── */
+.dynamic-table-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 20px;
+  border-top: 1px solid #f1f5f9;
+  background: #ffffff;
+  font-size: 0.8125rem;
+  color: #64748b;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.dynamic-table-footer-left {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.dynamic-table-rows-select {
+  padding: 3px 6px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #1e293b;
+  cursor: pointer;
+  outline: none;
+}
+
+.dynamic-table-footer-right {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.dynamic-table-page-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 30px;
+  height: 30px;
+  padding: 0 6px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #64748b;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.dynamic-table-page-btn:hover:not(:disabled) {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+
+.dynamic-table-page-btn.active {
+  background: #eff6ff;
+  color: #2563eb;
+  font-weight: 700;
+  border-color: #bfdbfe;
+}
+
+.dynamic-table-page-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+/* ── Full Height Table Mode ── */
+.dynamic-table-card.full-height,
+.bookings-root .dynamic-table-card {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  margin-top: 14px;
+  margin-bottom: 0;
+}
+
+.dynamic-table-card.full-height .dynamic-table-scroll,
+.bookings-root .dynamic-table-card .dynamic-table-scroll {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.dynamic-table-card.full-height .dynamic-table-scroll table,
+.bookings-root .dynamic-table-card .dynamic-table-scroll table {
+  flex: 1;
+  height: 100%;
+}
+
+.dynamic-table-card.full-height tbody,
+.bookings-root .dynamic-table-card tbody {
+  height: 100%;
+}
+
+.dynamic-table-card.full-height .dynamic-table-empty,
+.bookings-root .dynamic-table-card .dynamic-table-empty {
+  height: 100%;
+  padding: 0 !important;
+}
+
+.dynamic-table-card.full-height .dynamic-table-empty-wrap,
+.bookings-root .dynamic-table-card .dynamic-table-empty-wrap {
+  min-height: 380px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 20px;
+}
+
+/* Empty & Loading states (Generous height and centered) */
+.dynamic-table-empty {
+  text-align: center !important;
+  vertical-align: middle !important;
+  padding: 40px 20px !important;
+  color: #64748b;
+  font-size: 0.875rem;
+}
+
+.dynamic-table-empty-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 320px;
+  width: 100%;
+  margin: 0 auto;
+  text-align: center;
+}
+
+.dynamic-table-empty-icon {
+  margin-bottom: 12px;
+  color: #cbd5e1;
+}
+
+.dynamic-table-loading {
+  text-align: center !important;
+  vertical-align: middle !important;
+  padding: 40px 20px !important;
+  color: #64748b;
+}
+
+.dynamic-table-loading-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 320px;
+  width: 100%;
+  margin: 0 auto;
+  text-align: center;
+}

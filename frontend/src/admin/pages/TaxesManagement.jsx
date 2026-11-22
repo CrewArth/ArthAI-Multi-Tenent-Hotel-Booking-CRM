@@ -1,11 +1,24 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import api from '../../utils/api';
 import { toast } from 'react-toastify';
+import { 
+  Receipt, 
+  Percent, 
+  Activity, 
+  Settings, 
+  Power, 
+  Trash2,
+  Search,
+  X,
+  Plus
+} from 'lucide-react';
+import DynamicTable, { StatusBadge, ActionButton } from '../../components/DynamicTable';
 import '../styles/taxesManagement.css';
 
 export default function TaxesManagement() {
   const [taxes, setTaxes] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState('');
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState({ name: '', percentage: '' });
   const [submitting, setSubmitting] = useState(false);
@@ -67,14 +80,122 @@ export default function TaxesManagement() {
     }
   };
 
+  const columns = useMemo(() => [
+    {
+      key: 'name',
+      header: 'Tax Name',
+      icon: <Receipt size={13} />,
+      minWidth: '200px',
+      align: 'left',
+      render: (tax) => (
+        <span style={{ fontWeight: '700', color: '#0f172a' }}>
+          {tax.name}
+        </span>
+      ),
+    },
+    {
+      key: 'percentage',
+      header: 'Percentage',
+      icon: <Percent size={13} />,
+      width: '140px',
+      align: 'center',
+      render: (tax) => (
+        <span style={{ fontWeight: '600', color: '#2563eb' }}>
+          {tax.percentage}%
+        </span>
+      ),
+    },
+    {
+      key: 'isActive',
+      header: 'Status',
+      icon: <Activity size={13} />,
+      width: '140px',
+      align: 'center',
+      render: (tax) => (
+        <StatusBadge 
+          status={tax.isActive ? 'active' : 'inactive'} 
+          label={tax.isActive ? 'Active' : 'Inactive'} 
+        />
+      ),
+    },
+    {
+      key: 'actions',
+      header: 'Actions',
+      icon: <Settings size={13} />,
+      align: 'right',
+      width: '180px',
+      minWidth: '180px',
+      render: (tax) => (
+        <div className="dt-actions-group" style={{ justifyContent: 'flex-end' }}>
+          <ActionButton
+            icon={<Power size={13} />}
+            label={tax.isActive ? 'Disable' : 'Enable'}
+            variant="toggle"
+            onClick={() => handleToggleActive(tax)}
+          />
+          <ActionButton
+            icon={<Trash2 size={13} />}
+            label="Delete"
+            variant="delete"
+            disabled={deletingId === tax._id}
+            onClick={() => handleDelete(tax._id)}
+          />
+        </div>
+      ),
+    },
+  ], [deletingId]);
+
   return (
-    <section className="taxes-page-section">
-      <div className="taxes-header">
-        <h2>Taxes & Management</h2>
-        <div className="taxes-actions">
-          <button onClick={() => setShowForm((s) => !s)}>{showForm ? 'Close' : 'Add Tax'}</button>
+    <div className="page-root">
+      <div className="page-header-row">
+        <div>
+          <h1 className="page-title">Taxes & Management</h1>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+          <div className="dynamic-table-search-box">
+            <Search size={15} className="dynamic-table-search-icon" />
+            <input
+              type="text"
+              className="dynamic-table-search-input"
+              placeholder="Search taxes by name..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+            {search && (
+              <button
+                type="button"
+                className="dynamic-table-search-clear"
+                onClick={() => setSearch('')}
+                title="Clear search"
+              >
+                <X size={14} />
+              </button>
+            )}
+          </div>
+
+          <button 
+            type="button" 
+            className="btn-primary-cta"
+            style={{ padding: '8px 16px', fontSize: '0.875rem' }}
+            onClick={() => setShowForm((s) => !s)}
+          >
+            <Plus size={16} />
+            {showForm ? 'Close Form' : 'Add Tax'}
+          </button>
         </div>
       </div>
+
+      <DynamicTable
+        columns={columns}
+        data={taxes}
+        keyField="_id"
+        loading={loading}
+        emptyMessage="No taxes configured yet."
+        searchable={false}
+        searchValue={search}
+        searchFields={['name']}
+      />
 
       {showForm && (
         <div className="taxes-modal-backdrop" onClick={() => setShowForm(false)}>
@@ -86,59 +207,35 @@ export default function TaxesManagement() {
             <form className="taxes-form" onSubmit={handleCreate}>
               <label>
                 Tax Name
-                <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+                <input 
+                  value={form.name} 
+                  placeholder="e.g. GST, Luxury Tax"
+                  onChange={(e) => setForm({ ...form, name: e.target.value })} 
+                />
               </label>
               <label>
-                Tax Percentage
-                <input type="number" min="0" step="0.01" value={form.percentage} onChange={(e) => setForm({ ...form, percentage: e.target.value })} />
+                Tax Percentage (%)
+                <input 
+                  type="number" 
+                  min="0" 
+                  step="0.01" 
+                  placeholder="e.g. 12"
+                  value={form.percentage} 
+                  onChange={(e) => setForm({ ...form, percentage: e.target.value })} 
+                />
               </label>
-              <div style={{ display: 'flex', gap: 8 }}>
-                <button type="submit" disabled={submitting}>{submitting ? 'Saving…' : 'Save'}</button>
-                <button type="button" onClick={() => setShowForm(false)}>Cancel</button>
+              <div style={{ display: 'flex', gap: 8, marginTop: '12px' }}>
+                <button type="submit" className="btn-primary-cta" style={{ flex: 1, padding: '9px 16px' }} disabled={submitting}>
+                  {submitting ? 'Saving…' : 'Save Tax'}
+                </button>
+                <button type="button" className="btn-secondary-cta" style={{ flex: 1, padding: '9px 16px' }} onClick={() => setShowForm(false)}>
+                  Cancel
+                </button>
               </div>
             </form>
           </div>
         </div>
       )}
-
-      {loading ? (
-        <p>Loading…</p>
-      ) : (
-        <table className="taxes-table">
-          <thead>
-            <tr>
-              <th style={{ textAlign: 'left', padding: 8 }}>Name</th>
-              <th style={{ textAlign: 'right', padding: 8 }}>Percentage</th>
-              <th style={{ textAlign: 'center', padding: 8 }}>Active</th>
-              <th style={{ textAlign: 'center', padding: 8 }}>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {taxes.map((tax) => (
-              <tr key={tax._id} style={{ borderTop: '1px solid #eee' }}>
-                <td style={{ padding: 8 }}>{tax.name}</td>
-                <td style={{ padding: 8, textAlign: 'right' }}>{tax.percentage}%</td>
-                <td style={{ padding: 8, textAlign: 'center' }}>
-                  <input type="checkbox" checked={tax.isActive} onChange={() => handleToggleActive(tax)} />
-                </td>
-                <td style={{ padding: 8, textAlign: 'center' }}>
-                  <button
-                    type="button"
-                    className="tax-delete-action"
-                    onClick={() => handleDelete(tax._id)}
-                    disabled={deletingId === tax._id}
-                    aria-label={`Delete ${tax.name} tax`}
-                    title={`Delete ${tax.name} tax`}
-                  />
-                </td>
-              </tr>
-            ))}
-            {taxes.length === 0 && (
-              <tr className="empty"><td colSpan={4} style={{ padding: 12 }}>No taxes configured.</td></tr>
-            )}
-          </tbody>
-        </table>
-      )}
-    </section>
+    </div>
   );
 }

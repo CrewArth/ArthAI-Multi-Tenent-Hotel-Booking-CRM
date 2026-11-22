@@ -11,6 +11,7 @@ import {
   checkAvailability,
   getApprovedBookingsForCalendar,
   exportDailyBookings,
+  getUserBookingHistory,
   getBookingById,
   updateAdminBooking
 } from "../controller/bookingController.js";
@@ -72,8 +73,23 @@ router.post("/my", getMyBookings);
 // Admin fetches all bookings
 router.post("/list", authenticate, getAllBookings);
 
-// Admin exports bookings by day
+// Admin exports bookings & transactions CSV
+router.post("/export", authenticate, exportDailyBookings);
 router.post("/export/daily", authenticate, exportDailyBookings);
+
+// Admin fetches user booking history
+router.post(
+  "/user-history/:userId",
+  authenticate,
+  authorize('ADMIN', 'SUPER_ADMIN', 'HOTEL_ADMIN'),
+  getUserBookingHistory
+);
+router.post(
+  "/user-history",
+  authenticate,
+  authorize('ADMIN', 'SUPER_ADMIN', 'HOTEL_ADMIN'),
+  getUserBookingHistory
+);
 
 // Admin approves / rejects / cancels booking
 router.patch("/:id/approve", approveBooking);

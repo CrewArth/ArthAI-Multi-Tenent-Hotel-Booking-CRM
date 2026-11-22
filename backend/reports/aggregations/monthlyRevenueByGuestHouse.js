@@ -3,7 +3,7 @@ import { isObjectId } from '../../utils/isObjectId.js';
 export const getMonthlyRevenueByGuestHouseData = async ({ guestHouseId, month, year, fromDate, toDate }, tenantModels) => {
   if (!guestHouseId) throw new Error('Guest House is required for this report');
 
-  const { Booking, GuestHouse, Room, Bed, User } = tenantModels;
+  const { Booking, GuestHouse, Room, Bed, User, Payment, Invoice } = tenantModels;
 
   const hasDateRange = fromDate && toDate;
   const hasMonthYear = month && year;
@@ -44,7 +44,7 @@ export const getMonthlyRevenueByGuestHouseData = async ({ guestHouseId, month, y
 
   const matchStage = {
     guestHouseId: guestHouse._id,
-    status: 'approved',
+    status: { $in: ['approved', 'confirmed', 'checked-in', 'checked-out'] },
     checkIn:  { $lt: periodEnd   },
     checkOut: { $gt: periodStart },
   };
@@ -90,10 +90,64 @@ export const getMonthlyRevenueByGuestHouseData = async ({ guestHouseId, month, y
     },
     { $unwind: { path: '$userDoc', preserveNullAndEmptyArrays: true } },
 
+    // Lookup actual transaction payments for this booking
+    {
+      $lookup: {
+        from: Payment.collection.name,
+        let: { bId: '$_id' },
+        pipeline: [
+          {
+            $match: {
+              $expr: {
+                $or: [
+                  { $eq: ['$bookingId', '$$bId'] },
+                  { $eq: [{ $toString: '$bookingId' }, { $toString: '$$bId' }] }
+                ]
+              }
+            }
+          }
+        ],
+        as: 'payments',
+      },
+    },
+
+    // Lookup invoices for this booking as fallback
+    {
+      $lookup: {
+        from: Invoice.collection.name,
+        let: { bId: '$_id' },
+        pipeline: [
+          {
+            $match: {
+              $expr: {
+                $or: [
+                  { $eq: ['$bookingId', '$$bId'] },
+                  { $eq: [{ $toString: '$bookingId' }, { $toString: '$$bId' }] }
+                ]
+              }
+            }
+          },
+          { $sort: { createdAt: -1 } },
+          { $limit: 1 }
+        ],
+        as: 'invoiceDoc',
+      },
+    },
+    {
+      $addFields: {
+        latestInvoice: { $arrayElemAt: ['$invoiceDoc', 0] }
+      }
+    },
+
     {
       $project: {
         _id: 1,
-        bookingNo: { $substr: [{ $toString: '$_id' }, 18, 6] },
+        bookingNo: {
+          $ifNull: [
+            '$bookingId',
+            { $concat: ['BK-', { $toUpper: { $substr: [{ $toString: '$_id' }, 16, 8] } }] }
+          ]
+        },
         guestName: {
           $trim: {
             input: {
@@ -122,8 +176,8 @@ export const getMonthlyRevenueByGuestHouseData = async ({ guestHouseId, month, y
         roomType:   { $arrayElemAt: ['$roomsDoc.roomType', 0] },
         bedNumber:  '$bedDoc.bedNumber',
         originalPrice: { $sum: '$roomsDoc.price' },
-        discountPercentage: { $ifNull: [{ $arrayElemAt: ['$roomsDoc.discountPercentage', 0] }, 0] },
-        pricePerNight: {
+        defaultDiscount: { $ifNull: [{ $arrayElemAt: ['$roomsDoc.discountPercentage', 0] }, 0] },
+        catalogPricePerNight: {
           $let: {
             vars: {
               p: { $sum: '$roomsDoc.price' },
@@ -142,6 +196,31 @@ export const getMonthlyRevenueByGuestHouseData = async ({ guestHouseId, month, y
         status:   1,
         effectiveCheckIn:  { $max: ['$checkIn',  new Date(periodStart)] },
         effectiveCheckOut: { $min: ['$checkOut', new Date(periodEnd)]   },
+        totalStayNights: {
+          $max: [
+            1,
+            {
+              $round: [
+                {
+                  $divide: [
+                    { $subtract: ['$checkOut', '$checkIn'] },
+                    1000 * 60 * 60 * 24,
+                  ],
+                },
+                0
+              ],
+            },
+          ],
+        },
+        totalPayments: { $sum: '$payments.amountPaid' },
+        hasPayments: { $gt: [{ $size: '$payments' }, 0] },
+        invoicePaid: {
+          $ifNull: [
+            '$latestInvoice.paidAmount',
+            { $ifNull: ['$latestInvoice.amountPaid', { $ifNull: ['$latestInvoice.invoiceData.amountPaid', 0] }] }
+          ]
+        },
+        hasInvoice: { $ne: ['$latestInvoice', null] },
       },
     },
 
@@ -151,16 +230,108 @@ export const getMonthlyRevenueByGuestHouseData = async ({ guestHouseId, month, y
           $max: [
             0,
             {
-              $divide: [
-                { $subtract: ['$effectiveCheckOut', '$effectiveCheckIn'] },
-                1000 * 60 * 60 * 24,
+              $round: [
+                {
+                  $divide: [
+                    { $subtract: ['$effectiveCheckOut', '$effectiveCheckIn'] },
+                    1000 * 60 * 60 * 24,
+                  ],
+                },
+                0
               ],
             },
           ],
         },
+        totalPaid: {
+          $cond: {
+            if: '$hasPayments',
+            then: '$totalPayments',
+            else: {
+              $cond: {
+                if: '$hasInvoice',
+                then: '$invoicePaid',
+                else: null
+              }
+            }
+          }
+        }
       },
     },
-    { $addFields: { revenue: { $multiply: ['$pricePerNight', '$nights'] } } },
+
+    {
+      $addFields: {
+        // When payment transactions exist, revenue is based on the actual transacted amount
+        revenue: {
+          $cond: {
+            if: { $ne: ['$totalPaid', null] },
+            then: {
+              $cond: {
+                if: { $gte: ['$nights', '$totalStayNights'] },
+                then: '$totalPaid',
+                else: {
+                  $round: [
+                    {
+                      $multiply: [
+                        '$totalPaid',
+                        { $divide: ['$nights', '$totalStayNights'] }
+                      ]
+                    },
+                    2
+                  ]
+                }
+              }
+            },
+            else: { $multiply: ['$catalogPricePerNight', '$nights'] }
+          }
+        }
+      }
+    },
+
+    {
+      $addFields: {
+        // Effective rate per night derived from actual transacted revenue
+        pricePerNight: {
+          $cond: {
+            if: { $gt: ['$nights', 0] },
+            then: {
+              $round: [
+                { $divide: ['$revenue', '$nights'] },
+                2
+              ]
+            },
+            else: '$revenue'
+          }
+        },
+        discountPercentage: {
+          $cond: {
+            if: {
+              $and: [
+                { $gt: ['$originalPrice', 0] },
+                { $lt: ['$pricePerNight', '$originalPrice'] }
+              ]
+            },
+            then: {
+              $round: [
+                {
+                  $multiply: [
+                    {
+                      $divide: [
+                        { $subtract: ['$originalPrice', '$pricePerNight'] },
+                        '$originalPrice'
+                      ]
+                    },
+                    100
+                  ]
+                },
+                0
+              ]
+            },
+            else: '$defaultDiscount'
+          }
+        }
+      }
+    },
+
     { $match: { nights: { $gt: 0 } } },
   ];
 

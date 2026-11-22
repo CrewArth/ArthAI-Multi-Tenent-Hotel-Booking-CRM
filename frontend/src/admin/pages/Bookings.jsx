@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useEffect, useState, useCallback, useMemo } from "react";
 import { useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import { FaFileExcel } from "react-icons/fa";
@@ -7,6 +7,22 @@ import api from "../../utils/api";
 import { getCurrentMonthDateRange } from "../utils/dateUtils";
 import CaptureSessionModal from "../components/CaptureSessionModal";
 import { getRoleBasePath, getStoredUser, normalizeRole } from "../../utils/auth";
+import { 
+  Building2, 
+  User, 
+  Calendar, 
+  DoorOpen, 
+  BedSingle, 
+  Activity, 
+  Settings, 
+  Edit2, 
+  Check, 
+  X as XIcon, 
+  QrCode, 
+  Eye,
+  Hash
+} from "lucide-react";
+import DynamicTable, { StatusBadge, ActionButton, AvatarCell } from "../../components/DynamicTable";
 
 const formatDate = (dateStr) => {
   if (!dateStr) return "—";
@@ -100,21 +116,34 @@ const Bookings = () => {
     setAppliedFilters({ status: "all", startDate: defaultStart, endDate: defaultEnd });
   };
 
-  const handleExport = async () => {
+  const handleExport = async (exportAll = false) => {
     try {
       setIsExporting(true);
-      const res = await api.post("/api/bookings/export/daily", { date: exportDate }, { responseType: "blob" });
+      const payload = {};
+      if (!exportAll && exportDate) {
+        payload.date = exportDate;
+      } else {
+        if (appliedFilters.startDate) payload.startDate = appliedFilters.startDate;
+        if (appliedFilters.endDate) payload.endDate = appliedFilters.endDate;
+        if (appliedFilters.status && appliedFilters.status !== "all") payload.status = appliedFilters.status;
+      }
+
+      const res = await api.post("/api/bookings/export", payload, { responseType: "blob" });
       const url  = window.URL.createObjectURL(new Blob([res.data], { type: "text/csv;charset=utf-8;" }));
       const link = document.createElement("a");
       link.href  = url;
-      link.setAttribute("download", `bookings-${exportDate}.csv`);
+      const downloadName = !exportAll && exportDate ? `bookings-${exportDate}.csv` : `bookings-transactions-${new Date().toISOString().slice(0, 10)}.csv`;
+      link.setAttribute("download", downloadName);
       document.body.appendChild(link);
       link.click();
       link.remove();
       window.URL.revokeObjectURL(url);
-      toast.success("Exported successfully");
-    } catch { toast.error("Export failed"); }
-    finally  { setIsExporting(false); }
+      toast.success("CSV exported successfully");
+    } catch { 
+      toast.error("Export failed"); 
+    } finally { 
+      setIsExporting(false); 
+    }
   };
 
   const handleAction = async (id, action, currentStatus) => {
@@ -129,216 +158,338 @@ const Bookings = () => {
     finally  { setActionLoadingId(null); }
   };
 
-  const goToPage = (p) => setCurrentPage(Math.max(1, Math.min(totalPages, p)));
+  const columns = useMemo(() => {
+    const cols = [
+      {
+        key: 'index',
+        header: '#',
+        icon: <Hash size={13} />,
+        width: '50px',
+        align: 'center',
+        render: (_b, idx) => (
+          <span style={{ fontWeight: '600', color: '#64748b' }}>
+            {(currentPage - 1) * LIMIT + idx + 1}
+          </span>
+        ),
+      },
+    ];
 
-  if (loading) return <div className="page-root"><p style={{ color: "#64748b" }}>Loading bookings…</p></div>;
-  if (error)   return <div className="page-root"><p style={{ color: "#dc2626" }}>{error}</p></div>;
+    if (isSuperAdmin) {
+      cols.push({
+        key: 'guestHouseId',
+        header: 'Hotel',
+        icon: <Building2 size={13} />,
+        width: '160px',
+        render: (b) => (
+          <span style={{ fontWeight: '600', color: '#0f172a' }}>
+            {b.guestHouseId?.guestHouseName || '—'}
+          </span>
+        ),
+      });
+    }
+
+    cols.push(
+      {
+        key: 'userId',
+        header: 'Guest',
+        icon: <User size={13} />,
+        render: (b) => (
+          <AvatarCell
+            name={`${b.userId?.firstName || ''} ${b.userId?.lastName || ''}`.trim() || 'Guest'}
+            subtitle={b.userId?.email || null}
+          />
+        ),
+      },
+      {
+        key: 'checkIn',
+        header: 'Check In',
+        icon: <Calendar size={13} />,
+        width: '120px',
+        align: 'center',
+        render: (b) => <span style={{ color: '#334155' }}>{formatDate(b.checkIn)}</span>,
+      },
+      {
+        key: 'checkOut',
+        header: 'Check Out',
+        icon: <Calendar size={13} />,
+        width: '120px',
+        align: 'center',
+        render: (b) => <span style={{ color: '#334155' }}>{formatDate(b.checkOut)}</span>,
+      },
+      {
+        key: 'roomIds',
+        header: 'Room',
+        icon: <DoorOpen size={13} />,
+        width: '120px',
+        align: 'center',
+        render: (b) => (
+          <span style={{ fontWeight: '500' }}>
+            {Array.isArray(b.roomIds) && b.roomIds.length 
+              ? b.roomIds.map(r => r?.roomNumber ? `Room ${r.roomNumber}` : '').filter(Boolean).join(', ') || '—' 
+              : '—'}
+          </span>
+        ),
+      },
+      {
+        key: 'bedId',
+        header: 'Bed',
+        icon: <BedSingle size={13} />,
+        width: '100px',
+        align: 'center',
+        render: (b) => (
+          <span>{b.bedId?.bedNumber ? `Bed ${b.bedId.bedNumber}` : '—'}</span>
+        ),
+      },
+      {
+        key: 'status',
+        header: 'Status',
+        icon: <Activity size={13} />,
+        width: '130px',
+        align: 'center',
+        render: (b) => <StatusBadge status={b.status} />,
+      },
+      {
+        key: 'actions',
+        header: 'Actions',
+        icon: <Settings size={13} />,
+        align: 'right',
+        width: '320px',
+        minWidth: '320px',
+        render: (b) => {
+          const isEditDisabled = Boolean(b.isCheckedOut || b.status === "cancelled");
+          return (
+            <div className="dt-actions-group" style={{ justifyContent: 'flex-end' }}>
+              {b.status === "pending" && (
+                <>
+                  <ActionButton
+                    icon={<Check size={13} />}
+                    label="Approve"
+                    variant="approve"
+                    disabled={actionLoadingId === b._id}
+                    onClick={() => handleAction(b._id, "approve", b.status)}
+                  />
+                  <ActionButton
+                    icon={<XIcon size={13} />}
+                    label="Reject"
+                    variant="reject"
+                    disabled={actionLoadingId === b._id}
+                    onClick={() => handleAction(b._id, "reject", b.status)}
+                  />
+                </>
+              )}
+              <ActionButton
+                icon={<Edit2 size={13} />}
+                label="Edit"
+                variant="edit"
+                disabled={isEditDisabled}
+                onClick={() => {
+                  if (isEditDisabled) return;
+                  navigate(`${getRoleBasePath(normalizedRole)}/book-room`, { state: { bookingId: b._id } });
+                }}
+                title={b.isCheckedOut ? "Cannot edit a checked-out booking" : b.status === "cancelled" ? "Cannot edit a cancelled booking" : "Edit booking"}
+              />
+              <ActionButton
+                icon={<QrCode size={13} />}
+                label="QR"
+                variant="toggle"
+                onClick={() => setCaptureBookingId(b._id)}
+                title="Capture verification documents via phone QR"
+              />
+              <ActionButton
+                icon={<Eye size={13} />}
+                label="View"
+                onClick={() => setSelected(b)}
+              />
+            </div>
+          );
+        },
+      }
+    );
+
+    return cols;
+  }, [isSuperAdmin, currentPage, actionLoadingId, normalizedRole, navigate]);
 
   return (
     <div className="page-root bookings-root">
-
       {/* ── Header ── */}
-      <div className="page-header-row">
+      <div className="page-header-row" style={{ marginBottom: "1rem" }}>
         <div>
-          <h1 className="page-title">Bookings</h1>
+          <h1 className="page-title">Bookings Management</h1>
         </div>
-        <div className="export-row">
+      </div>
+
+      {/* ── Filters & Controls (Above Table) ── */}
+      <div 
+        style={{ 
+          display: "flex", 
+          alignItems: "center", 
+          justifyContent: "space-between",
+          gap: 12, 
+          flexWrap: "wrap", 
+          margin: "0 0 14px 0",
+          background: "#ffffff",
+          padding: "12px 16px",
+          borderRadius: "10px",
+          border: "1px solid #e2e8f0"
+        }}
+      >
+        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+          <select 
+            className="dynamic-table-filter-select" 
+            value={statusInput} 
+            onChange={(e) => setStatusInput(e.target.value)}
+          >
+            <option value="all">All Statuses</option>
+            <option value="pending">Pending</option>
+            <option value="approved">Approved</option>
+            <option value="rejected">Rejected</option>
+            <option value="cancelled">Cancelled</option>
+          </select>
+
+          <span style={{ fontSize: "0.8rem", fontWeight: 600, color: "#64748b" }}>From:</span>
           <input
             type="date"
-            className="export-date-input"
+            className="dynamic-table-filter-select"
+            style={{ padding: "5px 8px" }}
+            value={startDateInput}
+            onChange={(e) => setStartDateInput(e.target.value)}
+          />
+
+          <span style={{ fontSize: "0.8rem", fontWeight: 600, color: "#64748b" }}>To:</span>
+          <input
+            type="date"
+            className="dynamic-table-filter-select"
+            style={{ padding: "5px 8px" }}
+            value={endDateInput}
+            min={startDateInput}
+            onChange={(e) => setEndDateInput(e.target.value)}
+          />
+
+          <button 
+            type="button" 
+            className="btn-primary-cta" 
+            style={{ padding: "6px 14px", fontSize: "0.8rem" }} 
+            onClick={applyFilter}
+          >
+            Apply
+          </button>
+          <button 
+            type="button" 
+            className="btn-secondary-cta" 
+            style={{ padding: "6px 14px", fontSize: "0.8rem" }} 
+            onClick={resetFilter}
+          >
+            Reset
+          </button>
+
+          {refreshing && (
+            <span style={{ fontSize: "0.78rem", color: "#94a3b8", marginLeft: 4 }}>
+              Refreshing…
+            </span>
+          )}
+        </div>
+
+        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+          <input
+            type="date"
+            className="dynamic-table-filter-select"
             value={exportDate}
+            title="Optional date for single-day export"
+            placeholder="Select date (optional)"
             onChange={(e) => setExportDate(e.target.value)}
           />
           <button
-            className="btn-action export"
-            onClick={handleExport}
-            disabled={isExporting || !exportDate}
-            style={{ display: "flex", alignItems: "center", gap: 6, padding: "8px 14px", fontSize: "0.875rem" }}
+            type="button"
+            className="btn-primary-cta"
+            onClick={() => handleExport(false)}
+            disabled={isExporting}
+            style={{ display: "flex", alignItems: "center", gap: 6, padding: "7px 14px", fontSize: "0.825rem", background: "#16a34a" }}
+            title="Export CSV for selected date or active filters"
           >
             <FaFileExcel />
-            {isExporting ? "Exporting…" : "Export CSV"}
+            {isExporting ? "Exporting…" : exportDate ? "Export Day CSV" : "Export CSV"}
           </button>
+          {exportDate && (
+            <button
+              type="button"
+              className="btn-secondary-cta"
+              onClick={() => handleExport(true)}
+              disabled={isExporting}
+              style={{ padding: "7px 12px", fontSize: "0.8rem" }}
+              title="Export all transactions regardless of selected date"
+            >
+              Export All CSV
+            </button>
+          )}
         </div>
       </div>
 
-      {/* ── Filter bar ── */}
-      <div className="toolbar-row">
-        <span className="toolbar-label">Status:</span>
-        <select className="toolbar-select" value={statusInput} onChange={(e) => setStatusInput(e.target.value)}>
-          <option value="all">All</option>
-          <option value="pending">Pending</option>
-          <option value="approved">Approved</option>
-          <option value="rejected">Rejected</option>
-          <option value="cancelled">Cancelled</option>
-        </select>
-
-        <span className="toolbar-label" style={{ marginLeft: 8 }}>From:</span>
-        <input
-          type="date"
-          className="toolbar-select"
-          style={{ padding: "6px 10px" }}
-          value={startDateInput}
-          onChange={(e) => setStartDateInput(e.target.value)}
+      {error ? (
+        <div style={{ color: "#dc2626", padding: "16px 0" }}>{error}</div>
+      ) : (
+        <DynamicTable
+          fullHeight={true}
+          columns={columns}
+          data={bookings}
+          keyField="_id"
+          loading={loading}
+          emptyMessage="No bookings found matching your selected filters."
+          searchable={false}
+          serverPagination={{
+            page: currentPage,
+            totalPages,
+            totalRows: totalCount,
+            limit: LIMIT,
+            onPageChange: (newPage) => setCurrentPage(newPage),
+          }}
         />
-
-        <span className="toolbar-label">To:</span>
-        <input
-          type="date"
-          className="toolbar-select"
-          style={{ padding: "6px 10px" }}
-          value={endDateInput}
-          min={startDateInput}
-          onChange={(e) => setEndDateInput(e.target.value)}
-        />
-
-        <button className="btn-action view" onClick={applyFilter}>Apply</button>
-        <button className="btn-action reject" onClick={resetFilter}>Reset</button>
-
-        {refreshing && <span style={{ fontSize: "0.8rem", color: "#94a3b8" }}>Refreshing…</span>}
-      </div>
-
-      {/* ── Table — fixed height so pagination never goes off-screen ── */}
-      <div className="table-scroll bookings-table-scroll">
-        <table className="data-table">
-          <thead>
-            <tr>
-              <th className="center">#</th>
-              {isSuperAdmin && <th>Hotel</th>}
-              <th>Guest</th>
-              <th>Check In</th>
-              <th>Check Out</th>
-              <th>Room</th>
-              <th>Bed</th>
-              <th>Status</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {bookings.length === 0 ? (
-              <tr><td colSpan={isSuperAdmin ? "9" : "8"} className="table-empty">No bookings found</td></tr>
-            ) : (
-              bookings.map((b, i) => {
-                const index = (currentPage - 1) * LIMIT + i + 1;
-                const isEditDisabled = Boolean(b.isCheckedOut || b.status === "cancelled");
-
-                return (
-                  <tr key={b._id}>
-                    <td className="center">{index}</td>
-                    {isSuperAdmin && <td>{b.guestHouseId?.guestHouseName || "—"}</td>}
-                    <td>
-                      {b.userId?.firstName || "—"}
-                      {b.userId?.lastName ? ` ${b.userId.lastName}` : ""}
-                      {b.userId?.email && (
-                        <><br /><span style={{ color: "#64748b", fontSize: "0.78rem" }}>{b.userId.email}</span></>
-                      )}
-                    </td>
-                    <td>{formatDate(b.checkIn)}</td>
-                    <td>{formatDate(b.checkOut)}</td>
-                    <td>{Array.isArray(b.roomIds) && b.roomIds.length ? b.roomIds.map(r => r?.roomNumber ? `Room ${r.roomNumber}` : '').filter(Boolean).join(', ') || '—' : '—'}</td>
-                    <td>{b.bedId?.bedNumber ? `Bed ${b.bedId.bedNumber}` : "—"}</td>
-                    <td><span className={`badge ${b.status}`}>{b.status}</span></td>
-                    <td>
-                      <div className="actions-cell">
-                        {b.status === "pending" && (
-                          <>
-                            <button
-                              className="btn-action approve"
-                              aria-label="Approve booking"
-                              title="Approve booking"
-                              disabled={actionLoadingId === b._id}
-                              onClick={() => handleAction(b._id, "approve", b.status)}
-                            />
-                            <button
-                              className="btn-action reject"
-                              aria-label="Reject booking"
-                              title="Reject booking"
-                              disabled={actionLoadingId === b._id}
-                              onClick={() => handleAction(b._id, "reject", b.status)}
-                            />
-                          </>
-                        )}
-                        <button
-                          className="btn-action edit"
-                          aria-label="Edit booking"
-                          disabled={isEditDisabled}
-                          onClick={() => {
-                            if (isEditDisabled) return;
-                            navigate(`${getRoleBasePath(normalizedRole)}/book-room`, { state: { bookingId: b._id } });
-                          }}
-                          title={b.isCheckedOut ? "Cannot edit a checked-out booking" : b.status === "cancelled" ? "Cannot edit a cancelled booking" : "Edit booking"}
-                        />
-                        <button
-                          className="btn-action qr"
-                          aria-label="Capture verification documents via phone QR"
-                          onClick={() => setCaptureBookingId(b._id)}
-                          title="Capture verification documents via phone QR"
-                        />
-                        <button className="btn-action view" aria-label="View booking" title="View booking" onClick={() => setSelected(b)} />
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })
-            )}
-          </tbody>
-        </table>
-      </div>
-
-      {/* ── Pagination ── */}
-      {totalCount > 0 && (
-        <div className="pagination-row">
-          <button disabled={currentPage === 1} onClick={() => goToPage(1)}>« First</button>
-          <button disabled={currentPage === 1} onClick={() => goToPage(currentPage - 1)}>← Prev</button>
-
-          <span className="pagination-info">
-            Page {currentPage} of {totalPages}
-            <span style={{ marginLeft: 14, color: "#94a3b8" }}>
-              ({(currentPage - 1) * LIMIT + 1}–{Math.min(currentPage * LIMIT, totalCount)} of {totalCount})
-            </span>
-          </span>
-
-          <button disabled={currentPage === totalPages} onClick={() => goToPage(currentPage + 1)}>Next →</button>
-          <button disabled={currentPage === totalPages} onClick={() => goToPage(totalPages)}>Last »</button>
-        </div>
       )}
 
-      {/* ── Detail modal ── */}
+      {/* ── Detail Modal ── */}
       {selected && (
-        <div className="page-modal-backdrop" onClick={() => setSelected(null)}>
-          <div className="page-modal-card" onClick={(e) => e.stopPropagation()}>
-            <div className="page-modal-header">
-              <h3>Booking Details</h3>
-              <button className="page-modal-close" onClick={() => setSelected(null)}>✕</button>
-            </div>
-            <div className="page-modal-body">
-              <div className="modal-detail-grid">
-                <p><strong>Guest</strong>{selected.userId?.firstName || selected.fullName || "—"} {selected.userId?.lastName || ""}</p>
-                <p><strong>Email</strong>{selected.userId?.email || selected.email || "—"}</p>
-                <p><strong>Phone</strong>{selected.userId?.phone || selected.phone || "—"}</p>
-                {isSuperAdmin && <p><strong>Hotel</strong>{selected.guestHouseId?.guestHouseName || "—"}</p>}
-                <p><strong>Room</strong>{Array.isArray(selected.roomIds) && selected.roomIds.length ? selected.roomIds.map(r => r?.roomNumber ? `Room ${r.roomNumber}` : '').filter(Boolean).join(', ') || '—' : '—'}</p>
-                <p><strong>Bed</strong>{selected.bedId?.bedNumber ? `Bed ${selected.bedId.bedNumber} (${selected.bedId.bedType})` : "—"}</p>
-                <p><strong>Check-In</strong>{formatDate(selected.checkIn)}</p>
-                <p><strong>Check-Out</strong>{formatDate(selected.checkOut)}</p>
-                <p><strong>Status</strong><span className={`badge ${selected.status}`}>{selected.status}</span></p>
-                <p><strong>Applied On</strong>{formatDate(selected.createdAt)}</p>
-                {selected.specialRequests && <p className="full"><strong>Special Requests</strong>{selected.specialRequests}</p>}
+        <div className="modal-backdrop" onClick={() => setSelected(null)}>
+          <div className="modal-container" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 480 }}>
+            <h2 style={{ marginBottom: 16 }}>Booking Details</h2>
+            <div style={{ display: "flex", flexDirection: "column", gap: 10, fontSize: "0.875rem" }}>
+              {isSuperAdmin && (
+                <div><strong>Hotel:</strong> {selected.guestHouseId?.guestHouseName || "—"}</div>
+              )}
+              <div>
+                <strong>Guest:</strong> {selected.userId?.firstName} {selected.userId?.lastName}
+                {selected.userId?.email && <span style={{ color: "#64748b" }}> ({selected.userId.email})</span>}
+                {selected.userId?.phone && <span style={{ color: "#64748b" }}> · {selected.userId.phone}</span>}
+              </div>
+              <div><strong>Check In:</strong>  {formatDate(selected.checkIn)}</div>
+              <div><strong>Check Out:</strong> {formatDate(selected.checkOut)}</div>
+              <div><strong>Room:</strong>      {Array.isArray(selected.roomIds) && selected.roomIds.length ? selected.roomIds.map(r => r?.roomNumber ? `Room ${r.roomNumber}` : '').filter(Boolean).join(', ') || '—' : '—'}</div>
+              <div><strong>Bed:</strong>       {selected.bedId?.bedNumber ? `Bed ${selected.bedId.bedNumber}` : "—"}</div>
+              <div>
+                <strong>Status:</strong>{" "}
+                <StatusBadge status={selected.status} />
+              </div>
+              <div>
+                <strong>Checked Out:</strong>{" "}
+                {selected.isCheckedOut ? <span style={{ color: "#16a34a" }}>Yes</span> : <span style={{ color: "#64748b" }}>No</span>}
               </div>
             </div>
-            <div className="page-modal-footer" style={{ display: 'flex', justifyContent: 'space-between' }}>
+            <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 20 }}>
               <button className="btn-action view" onClick={() => setSelected(null)}>Close</button>
             </div>
           </div>
         </div>
       )}
 
-      {/* ── Mobile QR Capture Modal ── */}
-      <CaptureSessionModal
-        bookingId={captureBookingId}
-        isOpen={Boolean(captureBookingId)}
-        onClose={() => setCaptureBookingId(null)}
-        onSessionUpdated={() => fetchBookings(currentPage, appliedFilters, true)}
-      />
+      {/* Mobile QR document verification capture modal */}
+      {captureBookingId && (
+        <CaptureSessionModal
+          bookingId={captureBookingId}
+          onClose={() => setCaptureBookingId(null)}
+          onSuccess={() => {
+            setCaptureBookingId(null);
+            fetchBookings(currentPage, appliedFilters, true);
+          }}
+        />
+      )}
     </div>
   );
 };

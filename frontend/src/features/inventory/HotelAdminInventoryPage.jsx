@@ -111,6 +111,82 @@ export default function HotelAdminInventoryPage() {
 
 function SelectedItemsTable({ selection, note, allowPriceChange, onNoteChange, onUpdate }) {
   const selectedItems = Object.entries(selection);
-  return <div className="inventory-card"><h2 className="inventory-card-title">Selected Items</h2><div className="inventory-table-wrap"><table><thead><tr><th>Item</th><th>Available</th><th>Unit</th><th>Quantity</th><th>Price</th></tr></thead><tbody>
-    {selectedItems.length === 0 ? <tr><td colSpan="5">No items selected.</td></tr> : selectedItems.map(([itemId, selected]) => <tr key={itemId}><td>{selected.item.itemId?.name || 'Item'}</td><td>{selected.item.quantity}</td><td>{selected.item.itemId?.unit || '-'}</td><td><input min="1" max={selected.item.quantity} type="number" value={selected.quantity} onChange={(event) => onUpdate(itemId, 'quantity', event.target.value)} /></td><td><input min="0" step="0.01" type="number" disabled={!allowPriceChange || selected.item.itemId?.isChargeable === false} title={selected.item.itemId?.isChargeable === false ? 'This item is free' : undefined} value={selected.item.itemId?.isChargeable === false ? 0 : selected.price} onChange={(event) => onUpdate(itemId, 'price', event.target.value)} /></td></tr>)}</tbody></table></div><label className="inventory-notes"><span>Notes</span><textarea value={note} onChange={(event) => onNoteChange(event.target.value)} placeholder="Add notes for this issue or request" rows="3" /></label></div>;
+  return (
+    <div className="dynamic-table-card" style={{ marginTop: '16px', padding: '16px 20px' }}>
+      <h3 style={{ margin: '0 0 12px', fontSize: '0.925rem', fontWeight: 700, color: '#1e293b' }}>
+        Selected Items ({selectedItems.length})
+      </h3>
+      <div className="dynamic-table-scroll dynamic-table-root">
+        <table className="dynamic-table">
+          <thead>
+            <tr>
+              <th style={{ textAlign: 'left', minWidth: '160px' }}>Item</th>
+              <th style={{ textAlign: 'center', width: '100px' }}>Available</th>
+              <th style={{ textAlign: 'center', width: '90px' }}>Unit</th>
+              <th style={{ textAlign: 'center', width: '120px' }}>Quantity</th>
+              <th style={{ textAlign: 'right', width: '130px' }}>Price (₹)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {selectedItems.length === 0 ? (
+              <tr>
+                <td colSpan="5" className="dynamic-table-empty" style={{ padding: '24px 0 !important' }}>
+                  No items selected yet. Select items from the table above.
+                </td>
+              </tr>
+            ) : (
+              selectedItems.map(([itemId, selected]) => (
+                <tr key={itemId}>
+                  <td>
+                    <span style={{ fontWeight: '600', color: '#0f172a' }}>
+                      {selected.item.itemId?.name || 'Item'}
+                    </span>
+                  </td>
+                  <td style={{ textAlign: 'center' }}>{selected.item.quantity}</td>
+                  <td style={{ textAlign: 'center', textTransform: 'capitalize' }}>
+                    {selected.item.itemId?.unit || '—'}
+                  </td>
+                  <td style={{ textAlign: 'center' }}>
+                    <input 
+                      min="1" 
+                      max={selected.item.quantity} 
+                      type="number" 
+                      className="dynamic-table-search-input"
+                      style={{ width: '80px', padding: '4px 8px', textAlign: 'center' }}
+                      value={selected.quantity} 
+                      onChange={(event) => onUpdate(itemId, 'quantity', event.target.value)} 
+                    />
+                  </td>
+                  <td style={{ textAlign: 'right' }}>
+                    <input 
+                      min="0" 
+                      step="0.01" 
+                      type="number" 
+                      className="dynamic-table-search-input"
+                      style={{ width: '90px', padding: '4px 8px', textAlign: 'right' }}
+                      disabled={!allowPriceChange || selected.item.itemId?.isChargeable === false} 
+                      title={selected.item.itemId?.isChargeable === false ? 'This item is free' : undefined} 
+                      value={selected.item.itemId?.isChargeable === false ? 0 : selected.price} 
+                      onChange={(event) => onUpdate(itemId, 'price', event.target.value)} 
+                    />
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+      <label className="inventory-notes" style={{ marginTop: '14px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+        <span style={{ fontSize: '0.8rem', fontWeight: 600, color: '#475569' }}>Notes</span>
+        <textarea 
+          className="dynamic-table-search-input"
+          style={{ width: '100%', minHeight: '60px', padding: '8px 12px' }}
+          value={note} 
+          onChange={(event) => onNoteChange(event.target.value)} 
+          placeholder="Add notes for this issue or request" 
+          rows="3" 
+        />
+      </label>
+    </div>
+  );
 }
