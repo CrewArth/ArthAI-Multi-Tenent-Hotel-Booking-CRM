@@ -1,6 +1,7 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useCallback, useEffect, useState, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import RoomFormModal from '../components/RoomFormModel';
+import ConfirmDeleteModal from '../components/ConfirmDeleteModal';
 import { toast } from 'react-toastify';
 import api from '../../utils/api';
 import { RupeeIcon } from '../../common/icons';
@@ -37,6 +38,7 @@ const RoomManagement = () => {
 
   const [rooms, setRooms]               = useState([]);
   const [selectedRoom, setSelectedRoom] = useState(null);
+  const [roomToDelete, setRoomToDelete] = useState(null);
   const [isModalOpen, setIsModalOpen]   = useState(false);
   const [guestHouse, setGuestHouse]     = useState(isScopedAdmin && typeof rawAssigned === 'object' && rawAssigned ? rawAssigned : null);
   const [guestHouses, setGuestHouses]   = useState(isScopedAdmin && typeof rawAssigned === 'object' && rawAssigned ? [rawAssigned] : []);
@@ -71,19 +73,19 @@ const RoomManagement = () => {
     } catch (err) { console.error(err); }
   };
 
-  const fetchSubUsage = async () => {
+  const fetchSubUsage = useCallback(async () => {
     try {
       const res = await api.post('/api/subscription/usage');
       setSubUsage(res.data);
     } catch (err) { console.error(err); }
-  };
+  }, []);
 
   useEffect(() => {
     fetchGuestHouses();
     fetchSubUsage();
   }, []);
 
-  const fetchRooms = async (ghId) => {
+  const fetchRooms = useCallback(async (ghId) => {
     if (!ghId) { setRooms([]); setGuestHouse(null); return; }
     setLoading(true);
     try {
@@ -97,7 +99,7 @@ const RoomManagement = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     if (selectedGHId) {
@@ -106,7 +108,7 @@ const RoomManagement = () => {
       setRooms([]);
       setGuestHouse(null);
     }
-  }, [selectedGHId]);
+  }, [selectedGHId, fetchRooms]);
 
   const planName = subUsage?.plan || 'BASIC';
   const maxRoomsPerHotel = subUsage?.limits?.maxRoomsPerHotel ?? 10;
@@ -131,18 +133,36 @@ const RoomManagement = () => {
   };
 
   const handleEdit = async (formData) => {
+    const targetId = selectedRoom?._id;
+    if (!targetId) return;
     try {
-      await api.put(`/api/rooms/${selectedRoom._id}`, formData);
+      const res = await api.put(`/api/rooms/${targetId}`, formData);
+      const updatedRoom = res.data?.room;
+      setRooms((prevRooms) =>
+        prevRooms.map((r) =>
+          r._id === targetId
+            ? updatedRoom
+              ? { ...r, ...updatedRoom }
+              : {
+                  ...r,
+                  ...formData,
+                  roomNumber: Number(formData.roomNumber),
+                  roomCapacity: Number(formData.roomCapacity),
+                  price: formData.price !== '' ? Number(formData.price) : r.price,
+                  discountPercentage: formData.discountPercentage !== '' ? Number(formData.discountPercentage) : 0,
+                }
+            : r
+        )
+      );
       toast.success('Room updated');
       setIsModalOpen(false);
       setSelectedRoom(null);
-      fetchRooms(selectedGHId);
     } catch (err) {
       toast.error(err?.response?.data?.message || err?.response?.data?.error || 'Failed to update room');
     }
   };
 
-  const toggleAvailability = async (roomId, current) => {
+  const toggleAvailability = useCallback(async (roomId, current) => {
     const nextAvailability = !current;
 
     setRooms((prevRooms) =>
@@ -166,17 +186,22 @@ const RoomManagement = () => {
     } finally {
       setTogglingRoomId(null);
     }
-  };
+  }, []);
 
-  const deleteRoom = async (roomId) => {
-    if (!window.confirm('Delete this room?')) return;
+  const deleteRoom = useCallback(async (roomId) => {
     try {
       await api.delete(`/api/rooms/${roomId}`);
       toast.success('Room deleted');
-      fetchRooms(selectedGHId);
+      if (selectedGHId) {
+        fetchRooms(selectedGHId);
+      } else {
+        setRooms((prev) => prev.filter((r) => r._id !== roomId));
+      }
       fetchSubUsage();
-    } catch (err) { toast.error(err?.response?.data?.message || 'Failed to delete room'); }
-  };
+    } catch (err) {
+      toast.error(err?.response?.data?.message || err?.response?.data?.error || 'Failed to delete room');
+    }
+  }, [selectedGHId, fetchRooms, fetchSubUsage]);
 
   const columns = useMemo(() => [
     {
@@ -295,12 +320,12 @@ const RoomManagement = () => {
             icon={<Trash2 size={13} />}
             label="Delete"
             variant="delete"
-            onClick={() => deleteRoom(r._id)}
+            onClick={() => setRoomToDelete(r)}
           />
         </div>
       ),
     },
-  ], [togglingRoomId]);
+  ], [togglingRoomId, toggleAvailability]);
 
   return (
     <div className="page-root">
@@ -393,6 +418,20 @@ const RoomManagement = () => {
           onClose={() => { setIsModalOpen(false); setSelectedRoom(null); }}
           onSubmit={selectedRoom ? handleEdit : handleAdd}
           initialData={selectedRoom}
+        />
+      )}
+
+      {roomToDelete && (
+        <ConfirmDeleteModal
+          isOpen={Boolean(roomToDelete)}
+          title="Delete Room"
+          message={`Are you sure you want to delete Room ${roomToDelete.roomNumber}? This action cannot be undone.`}
+          onConfirm={() => {
+            const targetId = roomToDelete._id;
+            setRoomToDelete(null);
+            deleteRoom(targetId);
+          }}
+          onClose={() => setRoomToDelete(null)}
         />
       )}
     </div>

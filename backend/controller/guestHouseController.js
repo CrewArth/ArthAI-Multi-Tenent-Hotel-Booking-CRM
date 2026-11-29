@@ -3,8 +3,8 @@ import { deleteFromS3 } from "../utils/s3Client.js";
 import { generateId } from '../utils/generateId.js';
 import { getCache, setCache, deletePatternCache } from '../config/redis.js';
 import { isObjectId } from '../utils/isObjectId.js';
-import { generateHotelScopedCredentials } from '../utils/adminCredentials.js';
-import { syncCentralUserSafely } from '../utils/centralUserDirectory.js';
+import { ensureHotelScopedCredentialIndex, generateHotelScopedCredentials } from '../utils/adminCredentials.js';
+import { findCentralUserByEmail, syncCentralUserSafely } from '../utils/centralUserDirectory.js';
 
 const MAX_GUEST_HOUSES = 4;
 
@@ -70,7 +70,10 @@ export const createGuestHouse = async (req, res) => {
 
     if (User) {
       try {
-        const creds = await generateHotelScopedCredentials(guestHouseName, User);
+        await ensureHotelScopedCredentialIndex(User);
+        const creds = await generateHotelScopedCredentials(guestHouseName, User, {
+          isEmailTaken: async (email) => Boolean(await findCentralUserByEmail(email)),
+        });
 
         // 1. Hotel Admin
         const hotelAdminUser = await User.create({

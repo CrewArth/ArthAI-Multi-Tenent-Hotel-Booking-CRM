@@ -1,6 +1,8 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useCallback, useEffect, useState, useMemo } from 'react';
 import BedFormModal from '../components/BedFormModal';
 import BedConfigModal from '../components/BedConfigModal';
+import AutoCreateBedsModal from '../components/AutoCreateBedsModal';
+import ConfirmDeleteModal from '../components/ConfirmDeleteModal';
 import { toast } from 'react-toastify';
 import api from '../../utils/api';
 import { getStoredUser } from '../../utils/auth';
@@ -39,6 +41,9 @@ const BedManagement = () => {
   const [togglingBedId, setTogglingBedId] = useState(null);
   const [bedConfigs, setBedConfigs]     = useState([]);
   const [isConfigModalOpen, setIsConfigModalOpen] = useState(false);
+  const [autoCreateContext, setAutoCreateContext] = useState(null);
+  const [autoCreating, setAutoCreating] = useState(false);
+  const [bedToDelete, setBedToDelete]   = useState(null);
   const [loading, setLoading]           = useState(false);
   const [search, setSearch]             = useState('');
 
@@ -86,22 +91,22 @@ const BedManagement = () => {
     try {
       const res = await api.post(`/api/rooms/by-guesthouse`, { guestHouseId: ghId });
       setRooms(res.data.rooms || []);
-    } catch (err) { setRooms([]); }
+    } catch { setRooms([]); }
   };
 
-  const fetchBedsForRoom = async (roomId) => {
+  const fetchBedsForRoom = useCallback(async (roomId) => {
     if (!roomId) { setBeds([]); return; }
     setLoading(true);
     try {
       const res = await api.post(`/api/beds/list`, { roomId });
       setBeds(res.data.beds || []);
-    } catch (err) {
+    } catch {
       toast.error('Failed to load beds');
       setBeds([]);
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     if (selectedGH) {
@@ -118,44 +123,57 @@ const BedManagement = () => {
   useEffect(() => {
     if (selectedRoom) fetchBedsForRoom(selectedRoom);
     else setBeds([]);
-  }, [selectedRoom]);
+  }, [selectedRoom, fetchBedsForRoom]);
 
   const handleAdd = async (formData) => {
     try {
       formData.roomId = selectedRoom;
-      await api.post('/api/beds', formData);
+      const res = await api.post('/api/beds', formData);
       toast.success('Bed created');
       setIsModalOpen(false);
-      fetchBedsForRoom(selectedRoom);
+      if (Array.isArray(res.data?.beds)) {
+        setBeds(res.data.beds);
+      } else {
+        fetchBedsForRoom(selectedRoom);
+      }
     } catch (err) {
-      toast.error(err?.response?.data?.message || 'Failed to create bed');
+      toast.error(err?.response?.data?.message || err?.response?.data?.error || 'Failed to create bed');
     }
   };
 
   const handleEdit = async (formData) => {
     try {
-      await api.put(`/api/beds/${selectedBed._id}`, formData);
+      const res = await api.put(`/api/beds/${selectedBed._id}`, formData);
       toast.success('Bed updated');
       setIsModalOpen(false);
       setSelectedBed(null);
-      fetchBedsForRoom(selectedRoom);
+      if (Array.isArray(res.data?.beds)) {
+        setBeds(res.data.beds);
+      } else {
+        fetchBedsForRoom(selectedRoom);
+      }
     } catch (err) {
-      toast.error(err?.response?.data?.message || 'Failed to update bed');
+      toast.error(err?.response?.data?.message || err?.response?.data?.error || 'Failed to update bed');
     }
   };
 
-  const handleDelete = async (id) => {
-    if (!confirm('Delete this bed?')) return;
+  const handleDelete = useCallback(async (id) => {
     try {
-      await api.delete(`/api/beds/${id}`);
+      const res = await api.delete(`/api/beds/${id}`);
       toast.success('Bed deleted');
-      fetchBedsForRoom(selectedRoom);
+      if (Array.isArray(res.data?.beds)) {
+        setBeds(res.data.beds);
+      } else if (selectedRoom) {
+        fetchBedsForRoom(selectedRoom);
+      } else {
+        setBeds((prev) => prev.filter((b) => b._id !== id));
+      }
     } catch (err) {
-      toast.error(err?.response?.data?.message || 'Failed to delete bed');
+      toast.error(err?.response?.data?.message || err?.response?.data?.error || 'Failed to delete bed');
     }
-  };
+  }, [selectedRoom, fetchBedsForRoom]);
 
-  const toggleAvailability = async (id, current) => {
+  const toggleAvailability = useCallback(async (id, current) => {
     const nextAvailability = !current;
     setBeds((prev) =>
       prev.map((b) => (b._id === id ? { ...b, isAvailable: nextAvailability } : b))
@@ -169,13 +187,13 @@ const BedManagement = () => {
       setBeds((prev) =>
         prev.map((b) => (b._id === id ? { ...b, isAvailable: current } : b))
       );
-      toast.error(err?.response?.data?.message || 'Failed to update bed');
+      toast.error(err?.response?.data?.message || err?.response?.data?.error || 'Failed to update bed');
     } finally {
       setTogglingBedId(null);
     }
-  };
+  }, []);
 
-  const handleAutoCreate = async () => {
+  const handleAutoCreate = () => {
     if (!selectedRoom) return;
     const room = rooms.find((r) => String(r._id) === String(selectedRoom));
     if (!room) return;
@@ -185,19 +203,29 @@ const BedManagement = () => {
       toast.info('Room already has enough active beds for its capacity.');
       return;
     }
-    const defaultType = bedConfigs && bedConfigs.length > 0 ? bedConfigs[0].name : 'Single';
-    if (!confirm(`Create ${needed} beds of type "${defaultType}" automatically?`)) return;
+    setAutoCreateContext({
+      roomId: selectedRoom,
+      roomNumber: room.roomNumber,
+      needed,
+    });
+  };
 
+  const handleConfirmAutoCreate = async (bedType) => {
+    if (!autoCreateContext) return;
+    setAutoCreating(true);
     try {
       const res = await api.post('/api/beds/auto-create', {
-        roomId: selectedRoom,
-        count: needed,
-        bedType: defaultType,
+        roomId: autoCreateContext.roomId,
+        count: autoCreateContext.needed,
+        bedType,
       });
-      toast.success(res.data?.message || `Created ${needed} beds`);
+      toast.success(res.data?.message || `Created ${autoCreateContext.needed} beds`);
+      setAutoCreateContext(null);
       fetchBedsForRoom(selectedRoom);
     } catch (err) {
-      toast.error(err?.response?.data?.message || 'Auto-create failed');
+      toast.error(err?.response?.data?.message || err?.response?.data?.error || 'Auto-create failed');
+    } finally {
+      setAutoCreating(false);
     }
   };
 
@@ -259,12 +287,12 @@ const BedManagement = () => {
             icon={<Trash2 size={13} />}
             label="Delete"
             variant="delete"
-            onClick={() => handleDelete(b._id)}
+            onClick={() => setBedToDelete(b)}
           />
         </div>
       ),
     },
-  ], [togglingBedId]);
+  ], [togglingBedId, toggleAvailability]);
 
   return (
     <div className="page-root">
@@ -408,6 +436,34 @@ const BedManagement = () => {
           onClose={() => setIsConfigModalOpen(false)}
           configs={bedConfigs}
           onConfigUpdated={(updated) => setBedConfigs(updated)}
+        />
+      )}
+
+      {autoCreateContext && (
+        <AutoCreateBedsModal
+          isOpen={Boolean(autoCreateContext)}
+          onClose={() => {
+            if (!autoCreating) setAutoCreateContext(null);
+          }}
+          onConfirm={handleConfirmAutoCreate}
+          roomNumber={autoCreateContext.roomNumber}
+          neededCount={autoCreateContext.needed}
+          bedConfigs={bedConfigs}
+          isSubmitting={autoCreating}
+        />
+      )}
+
+      {bedToDelete && (
+        <ConfirmDeleteModal
+          isOpen={Boolean(bedToDelete)}
+          title="Delete Bed"
+          message={`Are you sure you want to delete Bed ${bedToDelete.bedNumber}? This action cannot be undone.`}
+          onConfirm={() => {
+            const targetId = bedToDelete._id;
+            setBedToDelete(null);
+            handleDelete(targetId);
+          }}
+          onClose={() => setBedToDelete(null)}
         />
       )}
     </div>

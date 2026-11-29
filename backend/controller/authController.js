@@ -157,11 +157,27 @@ export const registerUser = async (req, res) => {
   }
 };
 
+export const verifyUserPassword = async (plainPassword, storedHash) => {
+  if (typeof plainPassword !== "string" || !plainPassword) {
+    return { ok: false, reason: "MISSING_INPUT" };
+  }
+  if (typeof storedHash !== "string" || !storedHash.trim()) {
+    return { ok: false, reason: "NO_PASSWORD_SET" };
+  }
+  const isMatch = await bcrypt.compare(plainPassword, storedHash);
+  return isMatch ? { ok: true } : { ok: false, reason: "MISMATCH" };
+};
+
 // Controller for Login User
 export const loginUser = async (req, res) => {
   try {
     const { email, password } = req.body;
-    if (!email || !password) {
+    if (
+      typeof email !== "string" ||
+      typeof password !== "string" ||
+      !email.trim() ||
+      !password
+    ) {
       return res.status(400).json({ message: "Email and password are required" });
     }
 
@@ -212,8 +228,15 @@ export const loginUser = async (req, res) => {
       return res.status(403).json({ message: "User is not Active" });
     }
 
-    const isMatch = await bcrypt.compare(password, user.password);
-    if (!isMatch) {
+    const passwordCheck = await verifyUserPassword(password, user.password);
+    if (!passwordCheck.ok) {
+      if (passwordCheck.reason === "NO_PASSWORD_SET") {
+        console.log(`[Auth Log ❌] User '${cleanEmail}' in '${dbName}' has no password set`);
+        console.log(`========================================\n`);
+        return res.status(400).json({
+          message: "Password is not set for this account. Please reset your password or contact an administrator.",
+        });
+      }
       console.log(`[Auth Log ❌] Password mismatch for user '${cleanEmail}' in '${dbName}'`);
       console.log(`========================================\n`);
       return res.status(400).json({ message: "Invalid Credentials" });

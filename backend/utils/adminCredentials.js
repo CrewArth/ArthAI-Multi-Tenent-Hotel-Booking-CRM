@@ -29,41 +29,74 @@ export const generateSecurePassword = (length = 12) => {
   return password;
 };
 
-export const generateHotelScopedCredentials = async (hotelName, User) => {
-  const baseDomain = hotelEmailDomain(hotelName) || 'hotel';
-  const cleanBase = baseDomain.replace(/^[0-9]+/, '') || 'hotel';
+const migratedCollections = new WeakSet();
 
-  let haUsername = ('ha' + cleanBase).slice(0, 24);
-  let admUsername = ('adm' + cleanBase).slice(0, 24);
+export const ensureHotelScopedCredentialIndex = async (User) => {
+  const collection = User?.collection;
+  if (!collection || typeof collection.indexes !== 'function') return;
+  if (migratedCollections.has(collection)) return;
 
-  // If User model is provided, check for uniqueness and append suffix if taken
-  if (User) {
-    let suffix = 1;
-    while (await User.exists({ credentialUsername: haUsername })) {
-      haUsername = (`ha${cleanBase}`.slice(0, 20) + suffix).slice(0, 28);
-      suffix++;
+  try {
+    const indexes = await collection.indexes();
+    const legacyGlobalIndex = indexes.find(
+      (idx) => idx.name === 'credentialUsername_1' && idx.unique && !idx.key?.assignedGuestHouseId
+    );
+    if (legacyGlobalIndex) {
+      await collection.dropIndex('credentialUsername_1');
+      if (typeof User.createIndexes === 'function') {
+        await User.createIndexes();
+      }
     }
-
-    suffix = 1;
-    while (await User.exists({ credentialUsername: admUsername })) {
-      admUsername = (`adm${cleanBase}`.slice(0, 20) + suffix).slice(0, 28);
-      suffix++;
-    }
+    migratedCollections.add(collection);
+  } catch (err) {
+    console.warn('[AdminCredentials] Index migration skipped:', err.message);
   }
+};
 
-  const haEmail = buildAdminCredentialEmail(haUsername, hotelName);
-  const admEmail = buildAdminCredentialEmail(admUsername, hotelName);
+const nextAvailableAdminCredential = async ({ domain, User, takenEmails, isEmailTaken }) => {
+  let suffix = 0;
+  while (true) {
+    const username = suffix === 0 ? 'admin' : `admin${suffix}`;
+    const email = `${username}@${domain}.in`;
+    suffix += 1;
+
+    if (takenEmails.has(email)) continue;
+    if (User && await User.exists({ email })) continue;
+    if (isEmailTaken && await isEmailTaken(email)) continue;
+
+    takenEmails.add(email);
+    return { username, email };
+  }
+};
+
+export const generateHotelScopedCredentials = async (hotelName, User, { isEmailTaken } = {}) => {
+  const domain = hotelEmailDomain(hotelName) || 'hotel';
+  const takenEmails = new Set();
+
+  const hotelAdminCred = await nextAvailableAdminCredential({
+    domain,
+    User,
+    takenEmails,
+    isEmailTaken,
+  });
+
+  const adminCred = await nextAvailableAdminCredential({
+    domain,
+    User,
+    takenEmails,
+    isEmailTaken,
+  });
 
   return {
     hotelAdmin: {
-      username: haUsername,
-      email: haEmail,
+      username: hotelAdminCred.username,
+      email: hotelAdminCred.email,
       password: generateSecurePassword(12),
       role: 'HOTEL_ADMIN',
     },
     admin: {
-      username: admUsername,
-      email: admEmail,
+      username: adminCred.username,
+      email: adminCred.email,
       password: generateSecurePassword(12),
       role: 'ADMIN',
     },

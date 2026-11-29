@@ -92,7 +92,7 @@ export const listBedsByRoom = async (req, res) => {
       return res.json({ success: true, beds: [] });
     }
 
-    const beds = await Bed.find({ roomId, isActive: true });
+    const beds = await Bed.find({ roomId, isActive: true }).sort({ bedNumber: 1 });
     return res.json({ success: true, beds });
   } catch (error) {
     console.error('Error fetching beds: ', error);
@@ -194,7 +194,7 @@ export const softDeleteBed = async (req, res) => {
       },
     }, req.tenantDb);
 
-    const beds = await Bed.find({ roomId: bed.roomId, isActive: true });
+    const beds = await Bed.find({ roomId: bed.roomId, isActive: true }).sort({ bedNumber: 1 });
 
     return res.json({
       success: true,

@@ -2,7 +2,7 @@ import bcrypt from "bcryptjs";
 import { logAction } from "../utils/auditLogger.js";
 import { invalidateUserSession } from "../middlewares/auth.js";
 import { findCentralUserByEmail, removeCentralUserSafely, syncCentralUser, syncCentralUserSafely } from "../utils/centralUserDirectory.js";
-import { buildAdminCredentialEmail, normalizeCredentialUsername, resolveCredentialHotel } from "../utils/adminCredentials.js";
+import { buildAdminCredentialEmail, ensureHotelScopedCredentialIndex, normalizeCredentialUsername, resolveCredentialHotel } from "../utils/adminCredentials.js";
 
 const getTrackedDetails = (payload = {}) => {
   const allowedFields = [
@@ -81,8 +81,13 @@ export const updateUser = async (req, res) => {
         if (!hotel) return res.status(400).json({ message: 'Select a valid hotel for this admin account.' });
         const email = buildAdminCredentialEmail(credentialUsername, hotel.guestHouseName);
         if (!email) return res.status(400).json({ message: 'Username must be 3–32 lowercase letters or numbers and start with a letter.' });
-        const usernameConflict = await User.findOne({ credentialUsername, _id: { $ne: id } });
-        if (usernameConflict) return res.status(409).json({ message: 'This credential username is already taken.' });
+        await ensureHotelScopedCredentialIndex(User);
+        const usernameConflict = await User.findOne({
+          credentialUsername,
+          assignedGuestHouseId: hotel.guestHouseId,
+          _id: { $ne: id },
+        });
+        if (usernameConflict) return res.status(409).json({ message: 'This credential username is already taken for this hotel.' });
         const directoryUser = email === targetUser.email ? null : await findCentralUserByEmail(email);
         if (directoryUser && (String(directoryUser.userId) !== String(id) || directoryUser.dbName !== req.tenantDb?.name)) return res.status(409).json({ message: 'This credential email is already in use.' });
         updatedData.credentialUsername = credentialUsername;

@@ -38,16 +38,41 @@ test('generates secure password of requested length', () => {
   assert.equal(pwd.length, 14);
 });
 
-test('generates hotel-scoped credentials for new property', async () => {
+test('generates hotel-scoped credentials for new property without role prefixes', async () => {
   const creds = await generateHotelScopedCredentials('Taj Palace');
   assert.ok(creds.hotelAdmin);
   assert.ok(creds.admin);
   assert.equal(creds.hotelAdmin.role, 'HOTEL_ADMIN');
   assert.equal(creds.admin.role, 'ADMIN');
-  assert.match(creds.hotelAdmin.username, /^[a-z][a-z0-9]{2,31}$/);
-  assert.match(creds.admin.username, /^[a-z][a-z0-9]{2,31}$/);
-  assert.ok(creds.hotelAdmin.email.endsWith('@tajpalace.in'));
-  assert.ok(creds.admin.email.endsWith('@tajpalace.in'));
+  assert.equal(creds.hotelAdmin.username, 'admin');
+  assert.equal(creds.admin.username, 'admin1');
+  assert.equal(creds.hotelAdmin.email, 'admin@tajpalace.in');
+  assert.equal(creds.admin.email, 'admin1@tajpalace.in');
   assert.equal(creds.hotelAdmin.password.length, 12);
   assert.equal(creds.admin.password.length, 12);
+});
+
+test('appends incrementing numeric suffixes when hotel credential emails already exist', async () => {
+  const existingEmails = new Set(['admin@tajpalace.in', 'admin1@tajpalace.in']);
+  const mockUser = {
+    exists: async ({ email }) => existingEmails.has(email),
+  };
+
+  const creds = await generateHotelScopedCredentials('Taj Palace', mockUser);
+  assert.equal(creds.hotelAdmin.username, 'admin2');
+  assert.equal(creds.hotelAdmin.email, 'admin2@tajpalace.in');
+  assert.equal(creds.admin.username, 'admin3');
+  assert.equal(creds.admin.email, 'admin3@tajpalace.in');
+
+  const secondHotelCreds = await generateHotelScopedCredentials('Oberoi Grand', mockUser);
+  assert.equal(secondHotelCreds.hotelAdmin.email, 'admin@oberoigrand.in');
+  assert.equal(secondHotelCreds.admin.email, 'admin1@oberoigrand.in');
+});
+
+test('respects external isEmailTaken callback when checking central directory', async () => {
+  const creds = await generateHotelScopedCredentials('Taj Palace', null, {
+    isEmailTaken: async (email) => email === 'admin@tajpalace.in',
+  });
+  assert.equal(creds.hotelAdmin.email, 'admin1@tajpalace.in');
+  assert.equal(creds.admin.email, 'admin2@tajpalace.in');
 });

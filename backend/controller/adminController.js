@@ -4,7 +4,7 @@ import { logAction } from '../utils/auditLogger.js';
 import { normalizeUser } from '../utils/roles.js';
 import { isObjectId } from '../utils/isObjectId.js';
 import { findCentralUserByEmail, syncCentralUser } from '../utils/centralUserDirectory.js';
-import { assignedHotelId, buildAdminCredentialEmail, normalizeCredentialUsername, resolveCredentialHotel } from '../utils/adminCredentials.js';
+import { assignedHotelId, buildAdminCredentialEmail, ensureHotelScopedCredentialIndex, normalizeCredentialUsername, resolveCredentialHotel } from '../utils/adminCredentials.js';
 import { invalidateUserSession } from '../middlewares/auth.js';
 
 const getGuestHouseFilter = async (user, GuestHouse) => {
@@ -403,12 +403,19 @@ export const prepareAdminCreation = async (req, res, next) => {
     const generatedEmail = buildAdminCredentialEmail(credentialUsername, hotel.guestHouseName);
     if (!generatedEmail) return res.status(400).json({ error: 'Username must be 3–32 lowercase letters or numbers and start with a letter.' });
 
+    await ensureHotelScopedCredentialIndex(User);
     const existingUser = await User.findOne({ 
-      $or: [{ credentialUsername }, { email: generatedEmail }, { phone: String(phone).trim() }]
+      $or: [
+        { credentialUsername, assignedGuestHouseId: hotel.guestHouseId },
+        { email: generatedEmail },
+        { phone: String(phone).trim() },
+      ]
     });
 
     if (existingUser) {
-      if (existingUser.credentialUsername === credentialUsername) return res.status(409).json({ error: 'This credential username is already taken.' });
+      if (existingUser.credentialUsername === credentialUsername && existingUser.assignedGuestHouseId === hotel.guestHouseId) {
+        return res.status(409).json({ error: 'This credential username is already taken for this hotel.' });
+      }
       if (existingUser.email === generatedEmail) return res.status(409).json({ error: 'This credential email is already in use.' });
       if (existingUser.phone === String(phone).trim()) {
         return res.status(409).json({

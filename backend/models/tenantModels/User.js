@@ -163,6 +163,15 @@ userSchema.pre('save', async function(next) {
 userSchema.index({ role: 1, isActive: 1 });
 userSchema.index({ role: 1, createdAt: -1 });
 userSchema.index({ role: 1, assignedGuestHouseId: 1, createdAt: -1 });
-userSchema.index({ credentialUsername: 1 }, { unique: true, partialFilterExpression: { credentialUsername: { $type: 'string' } } });
+userSchema.index(
+    { assignedGuestHouseId: 1, credentialUsername: 1 },
+    {
+        unique: true,
+        partialFilterExpression: {
+            credentialUsername: { $type: 'string' },
+            assignedGuestHouseId: { $type: 'string' },
+        },
+    }
+);
 
 export default userSchema;
