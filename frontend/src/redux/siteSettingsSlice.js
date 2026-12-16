@@ -22,6 +22,8 @@ const saveToStorage = (settings) => {
 const defaults = {
   siteName: 'Neuvera Hotel Systems',
   logoUrl: null, // null → use the bundled logo.png fallback
+  aiChatbotEnabled: false,
+  onlinePaymentEnabled: false,
 };
 
 const storedSettings = loadFromStorage();
@@ -33,6 +35,8 @@ const initialSiteName = (!storedSettings?.siteName || legacyDefaultNames.include
 const initialState = {
   siteName: initialSiteName,
   logoUrl: storedSettings?.logoUrl ?? defaults.logoUrl,
+  aiChatbotEnabled: Boolean(storedSettings?.aiChatbotEnabled),
+  onlinePaymentEnabled: Boolean(storedSettings?.onlinePaymentEnabled),
 };
 
 const siteSettingsSlice = createSlice({
@@ -40,16 +44,25 @@ const siteSettingsSlice = createSlice({
   initialState,
   reducers: {
     updateSiteSettings(state, action) {
-      const { siteName, logoUrl } = action.payload;
+      const { siteName, logoUrl, aiChatbotEnabled, onlinePaymentEnabled } = action.payload;
 
       if (siteName !== undefined) state.siteName = siteName;
       if (logoUrl !== undefined) state.logoUrl = logoUrl;
+      if (aiChatbotEnabled !== undefined) state.aiChatbotEnabled = Boolean(aiChatbotEnabled);
+      if (onlinePaymentEnabled !== undefined) state.onlinePaymentEnabled = Boolean(onlinePaymentEnabled);
 
-      saveToStorage({ siteName: state.siteName, logoUrl: state.logoUrl });
+      saveToStorage({
+        siteName: state.siteName,
+        logoUrl: state.logoUrl,
+        aiChatbotEnabled: state.aiChatbotEnabled,
+        onlinePaymentEnabled: state.onlinePaymentEnabled,
+      });
     },
     resetSiteSettings(state) {
       state.siteName = defaults.siteName;
       state.logoUrl = defaults.logoUrl;
+      state.aiChatbotEnabled = defaults.aiChatbotEnabled;
+      state.onlinePaymentEnabled = defaults.onlinePaymentEnabled;
       localStorage.removeItem(STORAGE_KEY);
     },
   },

@@ -6,9 +6,9 @@ const resolveBaseURL = () => {
   }
   if (typeof window !== 'undefined') {
     const { protocol, hostname, port } = window.location;
-    // Local development: route to port 5000 if running frontend on dev ports
-    if (port === '5173' || port === '4173' || hostname === 'localhost' || hostname === '127.0.0.1') {
-      const backendPort = import.meta.env.VITE_BACKEND_PORT || '5000';
+    const frontendPort = import.meta.env.VITE_PORT || '3006';
+    if (port === frontendPort || port === '5173' || port === '4173' || hostname === 'localhost' || hostname === '127.0.0.1') {
+      const backendPort = import.meta.env.VITE_BACKEND_PORT || '5006';
       return `${protocol}//${hostname}:${backendPort}`;
     }
     return window.location.origin;

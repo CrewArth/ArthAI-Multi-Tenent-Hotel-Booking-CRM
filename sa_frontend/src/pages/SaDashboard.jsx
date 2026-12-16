@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { saPackageApi, saTenantApi } from '../api/saApi';
 import { 
   Building2, Plus, Database, CheckCircle2, XCircle, Search, 
-  RefreshCw, ShieldCheck, Zap, Crown, Edit2, ChevronLeft, ChevronRight, Calendar, AlertTriangle
+  RefreshCw, ShieldCheck, Zap, Crown, Edit2, ChevronLeft, ChevronRight, Calendar, AlertTriangle, SlidersHorizontal
 } from 'lucide-react';
 import { ProvisionTenantModal } from '../components/ProvisionTenantModal';
 import { CredentialsModal } from '../components/CredentialsModal';
@@ -425,6 +425,19 @@ export const SaDashboard = () => {
 
                         <td style={{ padding: '16px', textAlign: 'right' }}>
                           <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                            <button
+                              onClick={() => navigate(`/tenant-features/${t.tenantId}`)}
+                              style={{
+                                display: 'flex', alignItems: 'center', gap: '4px',
+                                padding: '6px 12px', borderRadius: '6px', fontSize: '12px', fontWeight: '700',
+                                background: '#f5f3ff', color: '#6d28d9', border: '1px solid #ddd6fe',
+                                cursor: 'pointer', transition: 'all 0.15s ease'
+                              }}
+                              title="Manage Hotel Features"
+                            >
+                              <SlidersHorizontal size={13} /> Features
+                            </button>
+
                             <button
                               onClick={() => navigate(`/edit-hotel/${t.tenantId}`)}
                               style={{

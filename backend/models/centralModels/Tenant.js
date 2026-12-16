@@ -47,6 +47,14 @@ const tenantSchema = new mongoose.Schema({
     primaryColor: { type: String, default: null },
     customDomain: { type: String, default: null },
     whatsapp_enabled: { type: Boolean, default: true },
+    ai_chatbot_enabled: { type: Boolean, default: false },
+    online_payment_enabled: { type: Boolean, default: false },
+    razorpay: {
+      keyId: { type: String, default: null },
+      keySecret: { type: String, default: null },
+      webhookSecret: { type: String, default: null },
+      routeEnabled: { type: Boolean, default: true },
+    },
   },
   owner: {
     name: { type: String },

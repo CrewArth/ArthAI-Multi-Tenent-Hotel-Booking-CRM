@@ -52,6 +52,7 @@ export const ProvisionHotelPage = () => {
       hotelLogo: null,
       plan: 'pro',
       expiryDate: '', // Format: YYYY-MM-DD
+      ai_chatbot_enabled: false,
     },
     legalCompliance: {
       gstCertificate: null,
@@ -124,6 +125,7 @@ export const ProvisionHotelPage = () => {
               hotelLogo: formatFileVal(t.hotelDetails?.hotelLogo || t.config?.logoUrl),
               plan: t.plan || 'pro',
               expiryDate: formattedExpiry,
+              ai_chatbot_enabled: Boolean(t.config?.ai_chatbot_enabled),
             },
             legalCompliance: {
               gstCertificate: formatFileVal(t.legalCompliance?.gstCertificate),
@@ -227,6 +229,7 @@ export const ProvisionHotelPage = () => {
       ownerPhone: formData.personalDetails.phone1,
       plan: formData.hotelDetails.plan,
       expiryDate: formData.hotelDetails.expiryDate ? new Date(formData.hotelDetails.expiryDate).toISOString() : null,
+      ai_chatbot_enabled: Boolean(formData.hotelDetails.ai_chatbot_enabled),
       personalDetails: {
         fullName: formData.personalDetails.fullName,
         signature: formData.personalDetails.signature?.dataUrl || '',
@@ -705,6 +708,23 @@ export const ProvisionHotelPage = () => {
                     Leave blank for lifetime access. Once expired, login will be restricted.
                   </span>
                 </div>
+              </div>
+
+              <div>
+                <label style={{
+                  display: 'flex', alignItems: 'center', gap: '10px', padding: '12px 14px',
+                  border: '1px solid #cbd5e1', borderRadius: '8px', background: '#f8fafc', cursor: 'pointer'
+                }}>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(formData.hotelDetails.ai_chatbot_enabled)}
+                    onChange={(e) => updateHotelDetails('ai_chatbot_enabled', e.target.checked)}
+                    style={{ width: '16px', height: '16px', accentColor: '#2563eb' }}
+                  />
+                  <span style={{ fontSize: '14px', fontWeight: '700', color: '#0f172a' }}>
+                    Enable AI Chatbot & Knowledge Base
+                  </span>
+                </label>
               </div>
 
               <div>

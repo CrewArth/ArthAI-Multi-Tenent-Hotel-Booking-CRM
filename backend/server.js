@@ -9,13 +9,19 @@ import { resolveTenantContext } from './middlewares/auth.js';
 dotenv.config();
 
 const app = express();
-app.use(express.json({ limit: '50mb' }));
+app.use(express.json({
+  limit: '50mb',
+  verify: (req, res, buf) => {
+    if (req.originalUrl && req.originalUrl.startsWith('/api/razorpay/webhook')) {
+      req.rawBody = buf;
+    }
+  },
+}));
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
 
 const allowedOrigins = [
-  'http://localhost:5173',
-  'http://localhost:4173',
   process.env.FRONTEND_URL,
+  'http://localhost:3006',
 ].filter(Boolean);
 
 app.use((req, res, next) => {
@@ -55,7 +61,7 @@ app.use('/api', indexRoutes);
 connectDb().catch((err) => console.error('Initial DB connect failed:', err));
 
 if (process.env.VERCEL !== '1') {
-  const PORT = process.env.PORT_NUMBER || 5000;
+  const PORT = process.env.PORT_NUMBER || process.env.PORT || 5006;
   app.listen(PORT, () => {
     console.log(`Server is running on port: ${PORT}`);
   });

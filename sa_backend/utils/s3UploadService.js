@@ -1,4 +1,6 @@
-import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
+import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand } from '@aws-sdk/client-s3';
+import zlib from 'zlib';
+import { promisify } from 'util';
 import sharp from 'sharp';
 import fs from 'fs';
 import path from 'path';
@@ -138,4 +140,91 @@ export const uploadBase64Document = async ({ base64Data, tenantId, category, fil
   const key = `tenants/${tenantId}/${category}/${fileLabel}_${Date.now()}.${ext}`;
 
   return await uploadBufferToS3(key, buffer, contentType, s3Config);
+};
+
+const gzipAsync = promisify(zlib.gzip);
+const gunzipAsync = promisify(zlib.gunzip);
+
+/**
+ * Gzip-compresses a document buffer and uploads it to S3 (or local fallback).
+ */
+export const uploadCompressedDocToS3 = async (key, rawBuffer, contentType, s3Config = {}) => {
+  const compressedBuffer = await gzipAsync(rawBuffer);
+  const bucketName = decrypt(s3Config.bucketName || s3Config.bucket_name) || process.env.AWS_S3_BUCKET;
+  const s3Client = getS3Client(s3Config);
+
+  if (s3Client && bucketName) {
+    try {
+      await s3Client.send(
+        new PutObjectCommand({
+          Bucket: bucketName,
+          Key: key,
+          Body: compressedBuffer,
+          ContentType: contentType,
+          ContentEncoding: 'gzip',
+        })
+      );
+      return {
+        s3Key: key,
+        s3Bucket: bucketName,
+        storageType: 's3',
+        compressedSize: compressedBuffer.length,
+      };
+    } catch (err) {
+      console.warn(`[S3 Compressed Upload Warning] ${key} (${err.message}). Using local fallback.`);
+    }
+  }
+
+  await uploadToLocalFallback(key, compressedBuffer);
+  return {
+    s3Key: key,
+    s3Bucket: 'local',
+    storageType: 'local',
+    compressedSize: compressedBuffer.length,
+  };
+};
+
+/**
+ * Downloads and gunzips a stored KB document from S3 or local fallback.
+ */
+export const getCompressedDocFromS3 = async (s3Key, storageType = 's3', s3Config = {}) => {
+  let compressedBuffer;
+
+  if (storageType === 's3') {
+    const bucketName = decrypt(s3Config.bucketName || s3Config.bucket_name) || process.env.AWS_S3_BUCKET;
+    const s3Client = getS3Client(s3Config);
+    if (!s3Client || !bucketName) {
+      throw new Error('S3 client or bucket not configured');
+    }
+    const response = await s3Client.send(new GetObjectCommand({ Bucket: bucketName, Key: s3Key }));
+    const chunks = [];
+    for await (const chunk of response.Body) {
+      chunks.push(chunk);
+    }
+    compressedBuffer = Buffer.concat(chunks);
+  } else {
+    const localPath = path.join(getDesktopFallbackPath(), s3Key);
+    compressedBuffer = await fs.promises.readFile(localPath);
+  }
+
+  return await gunzipAsync(compressedBuffer);
+};
+
+/**
+ * Deletes a KB document from S3 or local fallback.
+ */
+export const deleteCompressedDocFromS3 = async (s3Key, storageType = 's3', s3Config = {}) => {
+  if (!s3Key) return;
+  if (storageType === 's3') {
+    const bucketName = decrypt(s3Config.bucketName || s3Config.bucket_name) || process.env.AWS_S3_BUCKET;
+    const s3Client = getS3Client(s3Config);
+    if (s3Client && bucketName) {
+      await s3Client.send(new DeleteObjectCommand({ Bucket: bucketName, Key: s3Key }));
+    }
+    return;
+  }
+  const localPath = path.join(getDesktopFallbackPath(), s3Key);
+  if (fs.existsSync(localPath)) {
+    await fs.promises.unlink(localPath);
+  }
 };

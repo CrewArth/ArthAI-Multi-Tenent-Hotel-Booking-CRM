@@ -64,7 +64,10 @@ export const getSettings = async (req, res) => {
     const rawLogo = tenant?.config?.logoUrl || tenant?.hotelDetails?.hotelLogo || null;
     const logoUrl = sanitizeLogoUrl(rawLogo);
 
-    return res.status(200).json({
+    const aiChatbotEnabled = Boolean(tenant?.config?.ai_chatbot_enabled);
+    const onlinePaymentEnabled = Boolean(tenant?.config?.online_payment_enabled);
+
+    return res.status(200).json({ aiChatbotEnabled, onlinePaymentEnabled,
       siteName,
       logoUrl,
     });
@@ -145,7 +148,10 @@ export const updateSettings = async (req, res) => {
       });
     }
 
-    return res.status(200).json({
+    const aiChatbotEnabled = Boolean(tenant?.config?.ai_chatbot_enabled);
+    const onlinePaymentEnabled = Boolean(tenant?.config?.online_payment_enabled);
+
+    return res.status(200).json({ aiChatbotEnabled, onlinePaymentEnabled,
       message: 'Settings updated successfully',
       siteName: trimmedSiteName,
       logoUrl: finalLogoUrl,

@@ -1,4 +1,4 @@
-import { Home, Building2, DoorOpen, BookOpen, Bed, FileText, PersonStanding, Settings, FileBarChart, PlusCircle, List, Receipt, User, Package } from 'lucide-react';
+import { Home, Building2, DoorOpen, BookOpen, Bed, FileText, PersonStanding, Settings, FileBarChart, PlusCircle, List, Receipt, User, Package, Bot, CreditCard } from 'lucide-react';
 
 export const superAdminSidebarData = [
   {
@@ -66,6 +66,18 @@ export const superAdminSidebarData = [
     name: 'Taxes & Management',
     icon: FileText,
     navigate: '/super-admin/taxes',
+  },
+  {
+    id: 'MC_AI_KNOWLEDGE_BASE',
+    name: 'AI Knowledge Base',
+    icon: Bot,
+    navigate: '/super-admin/knowledge-base',
+  },
+  {
+    id: 'MC_PAYMENT_GATEWAY',
+    name: 'Payment Gateway',
+    icon: CreditCard,
+    navigate: '/super-admin/payment-gateway',
   },
 ];
 

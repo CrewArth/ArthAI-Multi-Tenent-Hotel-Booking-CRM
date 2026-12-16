@@ -310,6 +310,8 @@ export const loginUser = async (req, res) => {
     const siteSettings = {
       siteName: resolvedTenantDoc?.config?.siteName || resolvedTenantDoc?.hotelDetails?.hotelName || resolvedTenantDoc?.name || 'Neuvera Hotel Systems',
       logoUrl: finalLogo,
+      aiChatbotEnabled: Boolean(resolvedTenantDoc?.config?.ai_chatbot_enabled),
+      onlinePaymentEnabled: Boolean(resolvedTenantDoc?.config?.online_payment_enabled),
     };
 
     let userObj = user.toObject();
@@ -370,7 +372,7 @@ export const forgotPassword = async (req, res) => {
     user.passwordResetExpires = Date.now() + 15 * 60 * 1000;
     await user.save({ validateBeforeSave: false });
 
-    const frontendUrl = process.env.FRONTEND_URL || "http://localhost:5173";
+    const frontendUrl = process.env.FRONTEND_URL || "http://localhost:3006";
     const resetLink = `${frontendUrl}/reset-password?token=${resetToken}&email=${encodeURIComponent(email)}`;
 
     res.status(200).json({

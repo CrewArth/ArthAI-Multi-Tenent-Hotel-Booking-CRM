@@ -7,6 +7,8 @@ import { SaLogin } from './pages/SaLogin';
 import { SaDashboard } from './pages/SaDashboard';
 import { Packages } from './pages/Packages';
 import { ProvisionHotelPage } from './pages/ProvisionHotelPage';
+import { CentralKnowledgeBase } from './pages/CentralKnowledgeBase';
+import { TenantFeaturesPage } from './pages/TenantFeaturesPage';
 
 const ProtectedRoute = ({ children }) => {
   const { user } = useSaAuth();
@@ -55,6 +57,22 @@ function AppContent() {
               element={
                 <ProtectedRoute>
                   <ProvisionHotelPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/knowledge-base"
+              element={
+                <ProtectedRoute>
+                  <CentralKnowledgeBase />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/tenant-features/:tenantId"
+              element={
+                <ProtectedRoute>
+                  <TenantFeaturesPage />
                 </ProtectedRoute>
               }
             />

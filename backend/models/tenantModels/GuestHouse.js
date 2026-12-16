@@ -20,7 +20,14 @@ const guestHouseSchema = new mongoose.Schema({
 
   sendEmail: { type: Boolean, default: true },
 
-  sendWhatsapp: { type: Boolean, default: false }
+  sendWhatsapp: { type: Boolean, default: false },
+
+  razorpay: {
+    enabled: { type: Boolean, default: false },
+    keyId: { type: String, default: null },
+    keySecret: { type: String, default: null },
+    webhookSecret: { type: String, default: null },
+  },
 }, { timestamps: true });
 
 guestHouseSchema.index({ maintenance: 1 });

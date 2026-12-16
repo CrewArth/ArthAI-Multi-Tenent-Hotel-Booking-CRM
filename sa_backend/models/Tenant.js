@@ -43,6 +43,15 @@ const tenantSchema = new mongoose.Schema({
     s3Region: { type: String, default: null },
     siteName: { type: String, default: null },
     logoUrl: { type: String, default: null },
+    ai_chatbot_enabled: { type: Boolean, default: false },
+    whatsapp_enabled: { type: Boolean, default: false },
+    online_payment_enabled: { type: Boolean, default: false },
+    razorpay: {
+      keyId: { type: String, default: null },
+      keySecret: { type: String, default: null },
+      webhookSecret: { type: String, default: null },
+      routeEnabled: { type: Boolean, default: true },
+    },
     s3: {
       key: { type: String, default: null },
       secretKey: { type: String, default: null },

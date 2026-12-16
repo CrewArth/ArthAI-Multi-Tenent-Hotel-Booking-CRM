@@ -36,7 +36,7 @@ app.use('/api/v1', indexRoutes);
 
 connectCentralDb().catch((err) => console.error('[sa_backend] Initial DB connect error:', err));
 
-const PORT = process.env.PORT || 5002;
+const PORT = process.env.PORT || 5005;
 app.listen(PORT, () => {
   console.log(`[sa_backend] Control Plane Server running on port: ${PORT}`);
 });

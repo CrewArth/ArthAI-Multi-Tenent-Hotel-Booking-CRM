@@ -6,6 +6,7 @@ import api from '../../utils/api';
 
 const steps = ['Booking Summary', 'Extras / Charges', 'Payment'];
 import { PAYMENT_METHODS as paymentMethods, DEFAULT_PAYMENT_METHOD } from '../../common/paymentMethods.js';
+import { startRazorpayCheckout } from '../../features/payment-gateway/loadRazorpay.js';
 
 const formatDate = (value) => {
   if (!value) return '—';
@@ -59,6 +60,9 @@ const PaymentPage = ({ isOpen = false, onClose, bookingId: bookingIdProp, onInvo
   const [paymentAmount, setPaymentAmount] = useState(initialPaymentAmount ? String(initialPaymentAmount) : '');
   const [taxes, setTaxes] = useState([]);
   const logoUrl = useSelector((state) => state.siteSettings.logoUrl);
+  const siteName = useSelector((state) => state.siteSettings.siteName);
+  const onlinePaymentEnabled = useSelector((state) => state.siteSettings.onlinePaymentEnabled);
+  const availablePaymentMethods = onlinePaymentEnabled ? [...paymentMethods, 'Online (Razorpay)'] : paymentMethods;
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -183,22 +187,40 @@ const PaymentPage = ({ isOpen = false, onClose, bookingId: bookingIdProp, onInvo
       };
 
       // Create payment record in backend (marks booking as checked out)
-      try {
-        await api.post('/api/payments', {
+      if (paymentMethod === 'Online (Razorpay)') {
+        await startRazorpayCheckout({
           bookingId,
-          amountPaid: paymentAmountValue,
-          paymentMethod,
+          amount: paymentAmountValue,
+          customer: {
+            name: booking?.guestName || `${booking?.userId?.firstName || ''} ${booking?.userId?.lastName || ''}`.trim(),
+            email: booking?.email || booking?.userId?.email || '',
+            contact: booking?.phone || booking?.userId?.phoneNumber || '',
+          },
+          siteName,
           taxesTotal,
           taxBreakdown,
-          invoiceId: invoice.id,
-          invoice: invoice,
-          outstanding_payment: false,
+          invoice,
+          isOutstanding: false,
         });
-        // update local booking state to reflect checked-out
         setBooking((b) => ({ ...(b || {}), isCheckedOut: true }));
-      } catch (err) {
-        console.error('Failed to save payment record:', err);
-        toast.warn('Payment recorded locally but failed to persist to server.');
+      } else {
+        try {
+          await api.post('/api/payments', {
+            bookingId,
+            amountPaid: paymentAmountValue,
+            paymentMethod,
+            taxesTotal,
+            taxBreakdown,
+            invoiceId: invoice.id,
+            invoice: invoice,
+            outstanding_payment: false,
+          });
+          // update local booking state to reflect checked-out
+          setBooking((b) => ({ ...(b || {}), isCheckedOut: true }));
+        } catch (err) {
+          console.error('Failed to save payment record:', err);
+          toast.warn('Payment recorded locally but failed to persist to server.');
+        }
       }
 
       const compressedLogo = await compressLogo(logoUrl);
@@ -369,7 +391,7 @@ const PaymentPage = ({ isOpen = false, onClose, bookingId: bookingIdProp, onInvo
               Select Payment Method
             </label>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(100px, 1fr))', gap: '8px' }}>
-              {paymentMethods.map((method) => (
+              {availablePaymentMethods.map((method) => (
                 <button
                   key={method}
                   type="button"
@@ -382,9 +404,10 @@ const PaymentPage = ({ isOpen = false, onClose, bookingId: bookingIdProp, onInvo
                     fontWeight: 700,
                     cursor: 'pointer',
                     transition: 'all 0.15s ease',
-                    background: paymentMethod === method ? '#2563eb' : '#ffffff',
-                    color: paymentMethod === method ? '#ffffff' : '#334155',
-                    borderColor: paymentMethod === method ? '#2563eb' : '#cbd5e1',
+                    gridColumn: method === 'Online (Razorpay)' ? '1 / -1' : undefined,
+                    background: paymentMethod === method ? '#2563eb' : (method === 'Online (Razorpay)' ? '#eef2ff' : '#ffffff'),
+                    color: paymentMethod === method ? '#ffffff' : (method === 'Online (Razorpay)' ? '#4338ca' : '#334155'),
+                    borderColor: paymentMethod === method ? '#2563eb' : (method === 'Online (Razorpay)' ? '#a5b4fc' : '#cbd5e1'),
                   }}
                 >
                   {method}

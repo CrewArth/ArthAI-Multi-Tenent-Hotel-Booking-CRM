@@ -1,111 +1,146 @@
 import { isObjectId } from '../utils/isObjectId.js';
 
+export const recordBookingPayment = async ({
+  tenantModels,
+  bookingId,
+  amountPaid,
+  paymentMethod,
+  taxesTotal = 0,
+  taxBreakdown = [],
+  userId = null,
+  invoicePayload = {},
+  note = undefined,
+  isOutstanding = false,
+}) => {
+  const { Payment, Booking, Invoice } = tenantModels;
+  const booking = await Booking.findById(bookingId);
+  if (!booking) {
+    const err = new Error('Booking not found');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  const payAmt = Number(amountPaid) || 0;
+  const taxesAmt = Number(taxesTotal) || 0;
+
+  const payment = await Payment.create({
+    bookingId,
+    amountPaid: payAmt,
+    paymentMethod,
+    taxesTotal: taxesAmt,
+    taxBreakdown: taxBreakdown || [],
+    createdBy: userId,
+    outstanding_payment: Boolean(isOutstanding),
+  });
+
+  let invoiceDoc = null;
+  try {
+    const existingInvoice = await Invoice.findOne({ bookingId }).sort({ createdAt: 1 });
+
+    if (existingInvoice) {
+      const prevPaid = Number(existingInvoice.paidAmount) || Number(existingInvoice.amountPaid) || 0;
+      const newPaid = prevPaid + payAmt;
+      const totalAmt = Number(existingInvoice.totalAmount)
+        || Number(invoicePayload.bookingTotal)
+        || Number(existingInvoice.invoiceData?.bookingTotal)
+        || 0;
+      const newOutstanding = Math.max(0, totalAmt - newPaid);
+
+      existingInvoice.paidAmount = newPaid;
+      existingInvoice.outstandingAmount = newOutstanding;
+      if (paymentMethod) existingInvoice.paymentMethod = paymentMethod;
+      if (taxesAmt) existingInvoice.taxAmount = taxesAmt;
+      if (taxBreakdown?.length) existingInvoice.taxBreakdown = taxBreakdown;
+      if (note) existingInvoice.notes = note;
+
+      if (!existingInvoice.paymentIds.map(String).includes(String(payment._id))) {
+        existingInvoice.paymentIds.push(payment._id);
+      }
+
+      existingInvoice.amountPaid = newPaid;
+      existingInvoice.taxesTotal = taxesAmt || existingInvoice.taxesTotal;
+      existingInvoice.invoiceData = {
+        ...(existingInvoice.invoiceData || {}),
+        ...invoicePayload,
+        amountPaid: newPaid,
+        outstandingBalance: newOutstanding,
+        bookingTotal: totalAmt || invoicePayload.bookingTotal || existingInvoice.invoiceData?.bookingTotal,
+      };
+      if (!existingInvoice.invoiceId) existingInvoice.invoiceId = existingInvoice._id;
+
+      await existingInvoice.save();
+      invoiceDoc = existingInvoice;
+    } else {
+      const totalAmt = Number(invoicePayload.bookingTotal) || 0;
+      const initOutstanding = Math.max(0, totalAmt - payAmt);
+
+      const taxBd = invoicePayload.taxBreakdown || taxBreakdown || [];
+      invoiceDoc = await Invoice.create({
+        bookingId,
+        paymentId: payment._id,
+        totalAmount: totalAmt,
+        taxAmount: taxesAmt,
+        taxBreakdown: taxBd,
+        extrasTotal: Number(invoicePayload.extrasTotal) || 0,
+        paidAmount: payAmt,
+        outstandingAmount: initOutstanding,
+        discountAmount: Number(invoicePayload.discount) || 0,
+        paymentMethod,
+        notes: note || invoicePayload.note,
+        paymentIds: [payment._id],
+        createdBy: userId,
+        invoiceData: {
+          ...invoicePayload,
+          amountPaid: payAmt,
+          outstandingBalance: initOutstanding,
+        },
+        amountPaid: payAmt,
+        taxesTotal: taxesAmt,
+      });
+
+      invoiceDoc.invoiceId = invoiceDoc._id;
+      await invoiceDoc.save();
+    }
+
+    payment.invoiceId = invoiceDoc._id;
+    await payment.save();
+  } catch (invErr) {
+    console.error('Failed to create/update invoice document:', invErr);
+  }
+
+  booking.isCheckedOut = true;
+  await booking.save();
+
+  return { payment, booking, invoice: invoiceDoc };
+};
+
 export const createPayment = async (req, res) => {
   try {
-    const { Payment, Booking, Invoice } = req.tenantModels;
-    const { bookingId, amountPaid, paymentMethod, taxesTotal, taxBreakdown, invoiceId, outstanding_payment, isOutstanding } = req.body;
+    const { bookingId, amountPaid, paymentMethod, taxesTotal, taxBreakdown, outstanding_payment, isOutstanding } = req.body;
     if (!bookingId || amountPaid == null) return res.status(400).json({ message: 'bookingId and amountPaid required' });
 
-    const booking = await Booking.findById(bookingId);
-    if (!booking) return res.status(404).json({ message: 'Booking not found' });
-
-    const payAmt = Number(amountPaid) || 0;
-    const taxesAmt = Number(taxesTotal) || 0;
     const isOutstandingFlag = typeof outstanding_payment === 'boolean'
       ? outstanding_payment
       : Boolean(isOutstanding || false);
 
-    const payment = await Payment.create({
+    const result = await recordBookingPayment({
+      tenantModels: req.tenantModels,
       bookingId,
-      amountPaid: payAmt,
+      amountPaid,
       paymentMethod,
-      taxesTotal: taxesAmt,
-      taxBreakdown: taxBreakdown || [],
-      createdBy: req.user?._id,
-      outstanding_payment: isOutstandingFlag,
+      taxesTotal,
+      taxBreakdown,
+      userId: req.user?._id,
+      invoicePayload: req.body.invoice || {},
+      note: req.body.note,
+      isOutstanding: isOutstandingFlag,
     });
 
-    let invoiceDoc = null;
-    try {
-      const invoicePayload = req.body.invoice || {};
-      const existingInvoice = await Invoice.findOne({ bookingId }).sort({ createdAt: 1 });
-
-      if (existingInvoice) {
-        const prevPaid = Number(existingInvoice.paidAmount) || Number(existingInvoice.amountPaid) || 0;
-        const newPaid = prevPaid + payAmt;
-        const totalAmt = Number(existingInvoice.totalAmount)
-          || Number(invoicePayload.bookingTotal)
-          || Number(existingInvoice.invoiceData?.bookingTotal)
-          || 0;
-        const newOutstanding = Math.max(0, totalAmt - newPaid);
-
-        existingInvoice.paidAmount = newPaid;
-        existingInvoice.outstandingAmount = newOutstanding;
-        if (paymentMethod) existingInvoice.paymentMethod = paymentMethod;
-        if (taxesAmt) existingInvoice.taxAmount = taxesAmt;
-        if (taxBreakdown?.length) existingInvoice.taxBreakdown = taxBreakdown;
-        if (req.body.note) existingInvoice.notes = req.body.note;
-
-        if (!existingInvoice.paymentIds.map(String).includes(String(payment._id))) {
-          existingInvoice.paymentIds.push(payment._id);
-        }
-
-        existingInvoice.amountPaid = newPaid;
-        existingInvoice.taxesTotal = taxesAmt || existingInvoice.taxesTotal;
-        existingInvoice.invoiceData = {
-          ...(existingInvoice.invoiceData || {}),
-          ...invoicePayload,
-          amountPaid: newPaid,
-          outstandingBalance: newOutstanding,
-          bookingTotal: totalAmt || invoicePayload.bookingTotal || existingInvoice.invoiceData?.bookingTotal,
-        };
-        if (!existingInvoice.invoiceId) existingInvoice.invoiceId = existingInvoice._id;
-
-        await existingInvoice.save();
-        invoiceDoc = existingInvoice;
-      } else {
-        const totalAmt = Number(invoicePayload.bookingTotal) || 0;
-        const initOutstanding = Math.max(0, totalAmt - payAmt);
-
-        const taxBd = invoicePayload.taxBreakdown || taxBreakdown || [];
-        invoiceDoc = await Invoice.create({
-          bookingId,
-          paymentId: payment._id,
-          totalAmount: totalAmt,
-          taxAmount: taxesAmt,
-          taxBreakdown: taxBd,
-          extrasTotal: Number(invoicePayload.extrasTotal) || 0,
-          paidAmount: payAmt,
-          outstandingAmount: initOutstanding,
-          discountAmount: Number(invoicePayload.discount) || 0,
-          paymentMethod,
-          notes: req.body.note || invoicePayload.note,
-          paymentIds: [payment._id],
-          createdBy: req.user?._id,
-          invoiceData: {
-            ...invoicePayload,
-            amountPaid: payAmt,
-            outstandingBalance: initOutstanding,
-          },
-          amountPaid: payAmt,
-          taxesTotal: taxesAmt,
-        });
-
-        invoiceDoc.invoiceId = invoiceDoc._id;
-        await invoiceDoc.save();
-      }
-
-      payment.invoiceId = invoiceDoc._id;
-      await payment.save();
-    } catch (invErr) {
-      console.error('Failed to create/update invoice document:', invErr);
-    }
-
-    booking.isCheckedOut = true;
-    await booking.save();
-
-    return res.status(201).json({ payment, booking, invoice: invoiceDoc });
+    return res.status(201).json(result);
   } catch (err) {
+    if (err.statusCode === 404) {
+      return res.status(404).json({ message: err.message });
+    }
     console.error('Error creating payment:', err);
     return res.status(500).json({ message: 'Unable to create payment' });
   }

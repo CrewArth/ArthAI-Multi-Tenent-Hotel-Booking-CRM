@@ -42,6 +42,9 @@ const MobileCapturePage = lazyLoad(() => import('./commonPages/MobileCapturePage
 const DynamicPricingPage = lazyLoad(() => import('./admin/pages/DynamicPricingPage').then(m => ({ default: m.DynamicPricingPage })));
 const SuperAdminInventoryPage = lazyLoad(() => import('./features/inventory/SuperAdminInventoryPage'));
 const HotelAdminInventoryPage = lazyLoad(() => import('./features/inventory/HotelAdminInventoryPage'));
+const KnowledgeBasePage = lazyLoad(() => import('./features/ai-chatbot/KnowledgeBasePage'));
+const RazorpaySettingsPage = lazyLoad(() => import('./features/payment-gateway/RazorpaySettingsPage'));
+import ChatbotWidget from './features/ai-chatbot/ChatbotWidget';
 
 // Hotel Admin Dedicated Module Imports
 import HotelAdminLayout from './hotel_admin/components/HotelAdminLayout';
@@ -59,14 +62,21 @@ function App() {
   const dispatch = useDispatch();
 
   useEffect(() => {
-    // Preserve hotel branding saved by the previous successful login.
-    if (localStorage.getItem('siteSettings')) return undefined;
-
     let isMounted = true;
+    const hasCachedBranding = Boolean(localStorage.getItem('siteSettings'));
+
     api.get('/api/settings')
       .then((res) => {
         if (isMounted && res.data) {
-          dispatch(updateSiteSettings(res.data));
+          if (hasCachedBranding) {
+            // Preserve hotel branding saved by previous login, but always sync live feature flags
+            dispatch(updateSiteSettings({
+              aiChatbotEnabled: res.data.aiChatbotEnabled,
+              onlinePaymentEnabled: res.data.onlinePaymentEnabled,
+            }));
+          } else {
+            dispatch(updateSiteSettings(res.data));
+          }
         }
       })
       .catch((err) => {
@@ -150,6 +160,8 @@ function App() {
           <Route path="/super-admin/settings" element={<Settings />} />
           <Route path="/super-admin/taxes" element={<TaxesManagement />} />
           <Route path="/super-admin/inventory" element={<SuperAdminInventoryPage />} />
+          <Route path="/super-admin/knowledge-base" element={<KnowledgeBasePage />} />
+          <Route path="/super-admin/payment-gateway" element={<RazorpaySettingsPage />} />
         </Route>  
 
         {/* ------------------ HOTEL ADMIN DEDICATED ROUTES ------------------ */}
@@ -174,6 +186,7 @@ function App() {
         <Route path="*" element={<NotFound />} />
         </Routes>
       </Suspense>
+      <ChatbotWidget />
     </BrowserRouter>
     </>
   );

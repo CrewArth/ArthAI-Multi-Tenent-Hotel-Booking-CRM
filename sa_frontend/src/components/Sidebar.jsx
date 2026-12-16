@@ -1,9 +1,10 @@
-import { LayoutDashboard, Package } from 'lucide-react';
+import { LayoutDashboard, Package, Bot } from 'lucide-react';
 import { NavLink } from 'react-router-dom';
 
 const navigationItems = [
   { label: 'Dashboard', to: '/', icon: LayoutDashboard, end: true },
   { label: 'Packages', to: '/packages', icon: Package },
+  { label: 'AI Knowledge Base', to: '/knowledge-base', icon: Bot },
 ];
 
 export const Sidebar = () => (

@@ -185,6 +185,7 @@ export const provisionTenant = async (req, res) => {
         s3BucketName: s3BucketName || null,
         s3Region: s3Region || null,
         logoUrl: logoUrl || null,
+        ai_chatbot_enabled: Boolean(req.body.ai_chatbot_enabled ?? req.body.config?.ai_chatbot_enabled ?? false),
         s3: req.body.config?.s3 ? {
           key: req.body.config.s3.key || null,
           secretKey: req.body.config.s3.secretKey || null,
@@ -441,6 +442,9 @@ export const updateTenant = async (req, res) => {
 
     if (logoUrl) tenant.config.logoUrl = logoUrl;
     tenant.config.siteName = resolvedName;
+    if (req.body.ai_chatbot_enabled !== undefined || req.body.config?.ai_chatbot_enabled !== undefined) {
+      tenant.config.ai_chatbot_enabled = Boolean(req.body.ai_chatbot_enabled ?? req.body.config?.ai_chatbot_enabled);
+    }
     if (s3BucketName !== undefined) tenant.config.s3BucketName = encrypt(s3BucketName);
     if (s3Region !== undefined) tenant.config.s3Region = encrypt(s3Region);
     if (req.body.config?.s3) {
@@ -511,5 +515,76 @@ export const updateTenant = async (req, res) => {
   } catch (error) {
     console.error("Error updating tenant details:", error);
     return res.status(500).json({ message: error.message || "Failed to update tenant details" });
+  }
+};
+
+export const toggleTenantAiChatbot = async (req, res) => {
+  try {
+    const { tenantId, enabled } = req.body || {};
+    if (!tenantId) {
+      return res.status(400).json({ message: "tenantId is required" });
+    }
+
+    const Tenant = await getCentralTenantModel();
+    const tenant = await Tenant.findOne({ tenantId: String(tenantId).toLowerCase().trim() });
+    if (!tenant) {
+      return res.status(404).json({ message: "Tenant not found" });
+    }
+
+    tenant.config = tenant.config || {};
+    tenant.config.ai_chatbot_enabled = enabled !== undefined
+      ? Boolean(enabled)
+      : !Boolean(tenant.config.ai_chatbot_enabled);
+    await tenant.save();
+
+    return res.json({
+      message: `AI Chatbot ${tenant.config.ai_chatbot_enabled ? "enabled" : "disabled"} for ${tenant.name}`,
+      tenantId: tenant.tenantId,
+      ai_chatbot_enabled: tenant.config.ai_chatbot_enabled,
+    });
+  } catch (error) {
+    console.error("Error toggling AI Chatbot flag:", error);
+    return res.status(500).json({ message: error.message || "Failed to toggle AI Chatbot flag" });
+  }
+};
+
+export const updateTenantFeatures = async (req, res) => {
+  try {
+    const { tenantId, ai_chatbot_enabled, whatsapp_enabled, online_payment_enabled } = req.body || {};
+    if (!tenantId) {
+      return res.status(400).json({ message: "tenantId is required" });
+    }
+
+    const Tenant = await getCentralTenantModel();
+    const tenant = await Tenant.findOne({ tenantId: String(tenantId).toLowerCase().trim() });
+    if (!tenant) {
+      return res.status(404).json({ message: "Tenant not found" });
+    }
+
+    tenant.config = tenant.config || {};
+    if (ai_chatbot_enabled !== undefined) {
+      tenant.config.ai_chatbot_enabled = Boolean(ai_chatbot_enabled);
+    }
+    if (whatsapp_enabled !== undefined) {
+      tenant.config.whatsapp_enabled = Boolean(whatsapp_enabled);
+    }
+    if (online_payment_enabled !== undefined) {
+      tenant.config.online_payment_enabled = Boolean(online_payment_enabled);
+    }
+    tenant.markModified("config");
+    await tenant.save();
+
+    return res.json({
+      message: `Features updated for ${tenant.name}`,
+      tenantId: tenant.tenantId,
+      features: {
+        ai_chatbot_enabled: Boolean(tenant.config.ai_chatbot_enabled),
+        whatsapp_enabled: Boolean(tenant.config.whatsapp_enabled),
+        online_payment_enabled: Boolean(tenant.config.online_payment_enabled),
+      },
+    });
+  } catch (error) {
+    console.error("Error updating tenant features:", error);
+    return res.status(500).json({ message: error.message || "Failed to update tenant features" });
   }
 };

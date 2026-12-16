@@ -7,9 +7,13 @@ import { superAdminSidebarData, adminSidebarData } from '../utils/sidebarData';
 import { useSidebar } from '../context/SidebarContext';
 
 const SETTINGS_ID = 'MC_SETTINGS';
+const AI_KB_ID = 'MC_AI_KNOWLEDGE_BASE';
+const PG_ID = 'MC_PAYMENT_GATEWAY';
 
 const Sidebar = () => {
   const user = useSelector((state) => state.auth.user);
+  const aiChatbotEnabled = useSelector((state) => state.siteSettings.aiChatbotEnabled);
+  const onlinePaymentEnabled = useSelector((state) => state.siteSettings.onlinePaymentEnabled);
   const role = String(user?.role || '').toUpperCase();
   const { open, close } = useSidebar();
   const sidebarRef = useRef(null);
@@ -17,7 +21,12 @@ const Sidebar = () => {
   const isHotelAdmin = role === 'HOTEL_ADMIN' || role === 'HOTEL-ADMIN';
   const sidebarDataset = role === 'ADMIN' ? adminSidebarData : superAdminSidebarData;
 
-  const navItems = sidebarDataset.filter((item) => item.id !== SETTINGS_ID);
+  const navItems = sidebarDataset.filter((item) => {
+    if (item.id === SETTINGS_ID) return false;
+    if (item.id === AI_KB_ID && !aiChatbotEnabled) return false;
+    if (item.id === PG_ID && !onlinePaymentEnabled) return false;
+    return true;
+  });
   const settingsItem = isHotelAdmin ? null : sidebarDataset.find((item) => item.id === SETTINGS_ID);
 
   // Close sidebar when clicking outside on mobile

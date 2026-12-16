@@ -9,7 +9,7 @@ const transporter = nodemailer.createTransport({
 });
 
 export const sendWelcomeCredentialsEmail = async ({ ownerEmail, ownerName, tenantName, credentials }) => {
-  const portalUrl = process.env.TENANT_FRONTEND_URL || 'http://localhost:5173';
+  const portalUrl = process.env.TENANT_FRONTEND_URL || 'http://localhost:3006';
 
   const html = `
     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden;">

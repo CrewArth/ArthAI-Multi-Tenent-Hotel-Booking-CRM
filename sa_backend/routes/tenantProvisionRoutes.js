@@ -7,7 +7,9 @@ import {
   getPlatformStats, 
   getDashboardSummary,
   getTenantByTenantId,
-  updateTenant
+  updateTenant,
+  toggleTenantAiChatbot,
+  updateTenantFeatures
 } from '../controllers/tenantProvisionController.js';
 import { authenticateSa } from '../middlewares/saAuth.js';
 
@@ -22,6 +24,8 @@ router.get('/:tenantId', getTenantByTenantId);
 router.put('/:tenantId', updateTenant);
 router.patch('/:tenantId/status', toggleTenantStatus);
 router.patch('/:tenantId/plan', updateTenantPlan);
+router.post('/toggle-ai-chatbot', toggleTenantAiChatbot);
+router.post('/update-features', updateTenantFeatures);
 router.get('/stats', getPlatformStats);
 
 export default router;

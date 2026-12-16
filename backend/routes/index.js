@@ -19,6 +19,9 @@ import settingsRoutes from './settingsRoutes.js';
 import hotelAdminRoutes from './hotelAdminRoutes.js';
 import dynamicPricingRoutes from './dynamicPricingRoutes.js';
 import inventoryRoutes from './inventoryRoutes.js';
+import hotelKbRoutes from './hotelKbRoutes.js';
+import aiChatRoutes from './aiChatRoutes.js';
+import razorpayRoutes from './razorpayRoutes.js';
 
 const router = express.Router();
 
@@ -42,5 +45,8 @@ router.use('/payments', paymentRoutes);
 router.use('/tenants', tenantRoutes);
 router.use('/subscription', subscriptionRoutes);
 router.use('/settings', settingsRoutes);
+router.use('/ai-kb', hotelKbRoutes);
+router.use('/ai-chatbot', aiChatRoutes);
+router.use('/razorpay', razorpayRoutes);
 
 export default router;
