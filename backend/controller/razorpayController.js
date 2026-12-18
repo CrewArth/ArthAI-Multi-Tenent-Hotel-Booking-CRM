@@ -8,6 +8,9 @@ import {
   createRazorpayClient,
   verifyPaymentSignature,
   verifyWebhookSignature,
+  extractOrderFields,
+  extractPaymentFields,
+  buildPaymentGatewaySummary,
 } from '../services/razorpay/razorpayService.js';
 
 const maskKey = (val) => {
@@ -15,9 +18,6 @@ const maskKey = (val) => {
   return `${val.slice(0, 10)}••••${val.slice(-4)}`;
 };
 
-/**
- * POST /api/razorpay/main-account/get
- */
 export const getMainAccountConfig = async (req, res) => {
   try {
     const { keyId, keySecret, webhookSecret } = decryptRazorpayConfig(req.tenantRecord?.config?.razorpay);
@@ -272,14 +272,21 @@ export const createRazorpayOrder = async (req, res) => {
       guestHouseId: booking.guestHouseId,
       invoiceId: existingInvoice?._id || null,
       orderId: order.id,
+      ...extractOrderFields(order),
+      keyId,
+      keySource: source,
       amount: payAmount,
       amountPaise,
       routedAmountPaise: amountPaise,
       platformRetainedPaise: 0,
-      currency: 'INR',
+      currency: order.currency || 'INR',
       status: 'created',
       transferStatus: 'none',
-      notes: { invoicePayload: invoice || {}, keySource: source },
+      notes: {
+        invoicePayload: invoice || {},
+        keySource: source,
+        razorpayOrderNotes: order.notes || {},
+      },
       createdBy: req.user?._id || null,
     });
 
@@ -324,7 +331,7 @@ export const verifyRazorpayPayment = async (req, res) => {
     }
 
     const guestHouse = await GuestHouse.findOne({ guestHouseId: existingTx.guestHouseId }).lean();
-    const { keySecret } = resolveRazorpayKeys({
+    const { keyId, keySecret } = resolveRazorpayKeys({
       tenantRecord: req.tenantRecord,
       guestHouse,
     });
@@ -340,13 +347,27 @@ export const verifyRazorpayPayment = async (req, res) => {
       return res.status(400).json({ message: 'Invalid Razorpay payment signature.' });
     }
 
+    // Fetch rich payment details from Razorpay API (method, vpa, bank, card, acquirer_data, fee, tax, etc.)
+    let fetchedPaymentFields = {};
+    try {
+      const client = createRazorpayClient({ keyId, keySecret });
+      const paymentEntity = await client.payments.fetch(razorpay_payment_id);
+      fetchedPaymentFields = extractPaymentFields(paymentEntity);
+    } catch (fetchErr) {
+      console.warn('[Razorpay Fetch Payment Warning]:', fetchErr?.error?.description || fetchErr.message);
+    }
+
     const tx = await GatewayTransaction.findOneAndUpdate(
       { orderId: razorpay_order_id, status: { $ne: 'paid' } },
       {
         $set: {
+          ...fetchedPaymentFields,
           status: 'paid',
+          orderStatus: 'paid',
           paymentId: razorpay_payment_id,
+          razorpaySignature: razorpay_signature,
           signatureVerified: true,
+          verifiedAt: new Date(),
         },
       },
       { new: true }
@@ -367,10 +388,20 @@ export const verifyRazorpayPayment = async (req, res) => {
       invoicePayload: invoice || tx.notes?.invoicePayload || {},
       note,
       isOutstanding: Boolean(isOutstanding),
+      gatewayData: {
+        gatewayTransactionId: tx._id,
+        gatewayProvider: 'razorpay',
+        razorpayOrderId: tx.orderId,
+        razorpayPaymentId: tx.paymentId,
+        razorpaySignature: tx.razorpaySignature,
+        gatewayMethod: tx.method || null,
+        gatewayDetails: buildPaymentGatewaySummary(tx),
+      },
     });
 
-    if (ledgerResult.invoice?._id) {
-      tx.invoiceId = ledgerResult.invoice._id;
+    if (ledgerResult.invoice?._id || ledgerResult.payment?._id) {
+      if (ledgerResult.invoice?._id) tx.invoiceId = ledgerResult.invoice._id;
+      if (ledgerResult.payment?._id) tx.paymentRecordId = ledgerResult.payment._id;
       await tx.save();
     }
 
@@ -386,6 +417,45 @@ export const verifyRazorpayPayment = async (req, res) => {
 };
 
 /**
+ * POST /api/razorpay/payment-failed
+ * Records client-side Razorpay checkout failure details (code, description, source, step, reason, payment_id).
+ */
+export const recordRazorpayFailure = async (req, res) => {
+  try {
+    const { razorpay_order_id, razorpay_payment_id, error } = req.body || {};
+    const orderId = razorpay_order_id || error?.metadata?.order_id;
+    const paymentId = razorpay_payment_id || error?.metadata?.payment_id || null;
+
+    if (!orderId) {
+      return res.status(400).json({ message: 'order_id is required to record payment failure.' });
+    }
+
+    const { GatewayTransaction } = req.tenantModels;
+    const tx = await GatewayTransaction.findOneAndUpdate(
+      { orderId, status: { $ne: 'paid' } },
+      {
+        $set: {
+          status: 'failed',
+          ...(paymentId ? { paymentId } : {}),
+          errorCode: error?.code || null,
+          errorDescription: error?.description || null,
+          errorSource: error?.source || null,
+          errorStep: error?.step || null,
+          errorReason: error?.reason || null,
+          failedAt: new Date(),
+        },
+      },
+      { new: true }
+    );
+
+    return res.json({ recorded: Boolean(tx), transaction: tx || null });
+  } catch (err) {
+    console.error('[Record Razorpay Failure Error]:', err);
+    return res.status(500).json({ message: 'Failed to record Razorpay payment failure' });
+  }
+};
+
+/**
  * POST /api/razorpay/webhook/:tenantId
  * POST /api/razorpay/webhook/:tenantId/:guestHouseId
  */
@@ -393,6 +463,7 @@ export const handleRazorpayWebhook = async (req, res) => {
   try {
     const { tenantId, guestHouseId } = req.params;
     const signature = req.headers['x-razorpay-signature'];
+    const eventId = req.headers['x-razorpay-event-id'] || null;
     const rawBody = req.rawBody ? req.rawBody.toString('utf8') : JSON.stringify(req.body || {});
 
     const master = await connectMasterDb();
@@ -426,27 +497,130 @@ export const handleRazorpayWebhook = async (req, res) => {
 
     const eventPayload = typeof req.body === 'object' ? req.body : JSON.parse(rawBody);
     const event = eventPayload?.event;
+    const webhookAudit = {
+      lastWebhookEventId: eventId,
+      lastWebhookEvent: event || null,
+      rawWebhookPayload: eventPayload,
+    };
+    const webhookEventEntry = { eventId, event: event || null, receivedAt: new Date() };
 
     if (event === 'payment.captured' || event === 'order.paid') {
       const paymentEntity = eventPayload?.payload?.payment?.entity;
-      const orderId = paymentEntity?.order_id || eventPayload?.payload?.order?.entity?.id;
+      const orderEntity = eventPayload?.payload?.order?.entity;
+      const orderId = paymentEntity?.order_id || orderEntity?.id;
       const paymentId = paymentEntity?.id;
 
       if (orderId) {
+        const paymentFields = paymentEntity ? extractPaymentFields(paymentEntity) : {};
+        const orderFields = orderEntity
+          ? { orderStatus: orderEntity.status || 'paid', orderAttempts: Number(orderEntity.attempts) || 0 }
+          : { orderStatus: 'paid' };
+
         const tx = await GatewayTransaction.findOneAndUpdate(
           { orderId, status: { $ne: 'paid' } },
-          { $set: { status: 'paid', paymentId: paymentId || null, signatureVerified: true } },
+          {
+            $set: {
+              ...paymentFields,
+              ...orderFields,
+              ...webhookAudit,
+              status: 'paid',
+              paymentId: paymentId || paymentFields.paymentId || null,
+              signatureVerified: true,
+              verifiedAt: new Date(),
+            },
+            $push: { webhookEvents: webhookEventEntry },
+          },
           { new: true }
         );
+
         if (tx) {
-          await recordBookingPayment({
+          const ledgerResult = await recordBookingPayment({
             tenantModels,
             bookingId: tx.bookingId,
             amountPaid: tx.amount,
             paymentMethod: 'Online (Razorpay)',
             invoicePayload: tx.notes?.invoicePayload || {},
             userId: tx.createdBy,
-          }).catch((e) => console.error('[Webhook Ledger Error]:', e));
+            gatewayData: {
+              gatewayTransactionId: tx._id,
+              gatewayProvider: 'razorpay',
+              razorpayOrderId: tx.orderId,
+              razorpayPaymentId: tx.paymentId,
+              razorpaySignature: tx.razorpaySignature || null,
+              gatewayMethod: tx.method || null,
+              gatewayDetails: buildPaymentGatewaySummary(tx),
+            },
+          }).catch((e) => {
+            console.error('[Webhook Ledger Error]:', e);
+            return null;
+          });
+
+          if (ledgerResult?.invoice?._id || ledgerResult?.payment?._id) {
+            if (ledgerResult.invoice?._id) tx.invoiceId = ledgerResult.invoice._id;
+            if (ledgerResult.payment?._id) tx.paymentRecordId = ledgerResult.payment._id;
+            await tx.save();
+          }
+        } else {
+          // Already marked paid (e.g. via /verify); still enrich webhook audit & payment fields
+          await GatewayTransaction.findOneAndUpdate(
+            { orderId },
+            {
+              $set: {
+                ...paymentFields,
+                ...orderFields,
+                ...webhookAudit,
+              },
+              $push: { webhookEvents: webhookEventEntry },
+            }
+          );
+        }
+      }
+    } else if (event === 'payment.failed') {
+      const paymentEntity = eventPayload?.payload?.payment?.entity;
+      const orderId = paymentEntity?.order_id;
+      if (orderId) {
+        const paymentFields = extractPaymentFields(paymentEntity);
+        await GatewayTransaction.findOneAndUpdate(
+          { orderId, status: { $ne: 'paid' } },
+          {
+            $set: {
+              ...paymentFields,
+              ...webhookAudit,
+              status: 'failed',
+              failedAt: new Date(),
+            },
+            $push: { webhookEvents: webhookEventEntry },
+          }
+        );
+      }
+    } else if (event === 'refund.created' || event === 'refund.processed' || event === 'payment.refunded') {
+      const refundEntity = eventPayload?.payload?.refund?.entity;
+      const paymentEntity = eventPayload?.payload?.payment?.entity;
+      const paymentId = refundEntity?.payment_id || paymentEntity?.id;
+      const orderId = paymentEntity?.order_id;
+
+      if (paymentId || orderId) {
+        const existing = await GatewayTransaction.findOne(
+          paymentId ? { paymentId } : { orderId }
+        );
+        if (existing) {
+          const refundedPaise = Number(paymentEntity?.amount_refunded ?? refundEntity?.amount ?? existing.amountRefundedPaise ?? 0);
+          const isFullRefund = existing.amountPaise > 0 && refundedPaise >= existing.amountPaise;
+          await GatewayTransaction.updateOne(
+            { _id: existing._id },
+            {
+              $set: {
+                ...(paymentEntity ? extractPaymentFields(paymentEntity) : {}),
+                ...webhookAudit,
+                refundId: refundEntity?.id || existing.refundId,
+                amountRefundedPaise: refundedPaise,
+                refundStatus: isFullRefund ? 'full' : (refundedPaise > 0 ? 'partial' : existing.refundStatus),
+                refundedAt: new Date(),
+                ...(isFullRefund ? { status: 'refunded' } : {}),
+              },
+              $push: { webhookEvents: webhookEventEntry },
+            }
+          );
         }
       }
     }

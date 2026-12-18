@@ -10,6 +10,7 @@ import {
   testHotelRazorpayConnection,
   createRazorpayOrder,
   verifyRazorpayPayment,
+  recordRazorpayFailure,
   handleRazorpayWebhook,
 } from '../controller/razorpayController.js';
 
@@ -31,5 +32,6 @@ router.post('/hotel/test', authenticate, authorize('SUPER_ADMIN'), checkOnlinePa
 // Authenticated Checkout Order & Verification
 router.post('/create-order', authenticate, checkOnlinePaymentEnabled, createRazorpayOrder);
 router.post('/verify', authenticate, checkOnlinePaymentEnabled, verifyRazorpayPayment);
+router.post('/payment-failed', authenticate, checkOnlinePaymentEnabled, recordRazorpayFailure);
 
 export default router;

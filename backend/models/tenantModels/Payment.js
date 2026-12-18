@@ -9,6 +9,13 @@ const paymentSchema = new mongoose.Schema({
   createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   invoiceId: { type: mongoose.Schema.Types.ObjectId, ref: 'Invoice' },
   outstanding_payment: { type: Boolean, default: false },
+  gatewayTransactionId: { type: mongoose.Schema.Types.ObjectId, ref: 'GatewayTransaction', default: null, index: true },
+  gatewayProvider: { type: String, default: null },
+  razorpayOrderId: { type: String, default: null, index: true },
+  razorpayPaymentId: { type: String, default: null, index: true },
+  razorpaySignature: { type: String, default: null },
+  gatewayMethod: { type: String, default: null },
+  gatewayDetails: { type: Object, default: null },
 }, { timestamps: true });
 
 export default paymentSchema;

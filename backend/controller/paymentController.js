@@ -11,6 +11,7 @@ export const recordBookingPayment = async ({
   invoicePayload = {},
   note = undefined,
   isOutstanding = false,
+  gatewayData = null,
 }) => {
   const { Payment, Booking, Invoice } = tenantModels;
   const booking = await Booking.findById(bookingId);
@@ -31,6 +32,15 @@ export const recordBookingPayment = async ({
     taxBreakdown: taxBreakdown || [],
     createdBy: userId,
     outstanding_payment: Boolean(isOutstanding),
+    ...(gatewayData ? {
+      gatewayTransactionId: gatewayData.gatewayTransactionId || null,
+      gatewayProvider: gatewayData.gatewayProvider || null,
+      razorpayOrderId: gatewayData.razorpayOrderId || null,
+      razorpayPaymentId: gatewayData.razorpayPaymentId || null,
+      razorpaySignature: gatewayData.razorpaySignature || null,
+      gatewayMethod: gatewayData.gatewayMethod || null,
+      gatewayDetails: gatewayData.gatewayDetails || null,
+    } : {}),
   });
 
   let invoiceDoc = null;

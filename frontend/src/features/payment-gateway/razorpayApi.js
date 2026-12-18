@@ -11,4 +11,5 @@ export const razorpayApi = {
 
   createOrder: (payload) => api.post('/api/razorpay/create-order', payload),
   verifyPayment: (payload) => api.post('/api/razorpay/verify', payload),
+  recordFailure: (payload) => api.post('/api/razorpay/payment-failed', payload),
 };

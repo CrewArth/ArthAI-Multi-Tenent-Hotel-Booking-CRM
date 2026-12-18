@@ -83,6 +83,11 @@ export const startRazorpayCheckout = async ({
     });
 
     rzp.on('payment.failed', (failResp) => {
+      razorpayApi.recordFailure({
+        razorpay_order_id: failResp?.error?.metadata?.order_id || orderId,
+        razorpay_payment_id: failResp?.error?.metadata?.payment_id || null,
+        error: failResp?.error || {},
+      }).catch(() => {});
       reject(new Error(failResp?.error?.description || 'Razorpay payment failed'));
     });
 
