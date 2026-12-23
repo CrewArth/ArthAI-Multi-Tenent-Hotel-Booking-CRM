@@ -2,7 +2,8 @@ import mongoose from 'mongoose';
 
 const itemSchema = new mongoose.Schema({
   name: { type: String, required: true, trim: true },
-  initials: { type: String, trim: true, uppercase: true, match: /^[A-Z]{1,2}$/ },
+  itemCode: { type: String, trim: true, uppercase: true, default: '' },
+  initials: { type: String, trim: true, uppercase: true },
   description: { type: String, trim: true, default: '' },
   unit: { type: String, trim: true, default: 'piece' },
   isChargeable: { type: Boolean, default: true },

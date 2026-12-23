@@ -1,6 +1,6 @@
 import mongoose from "mongoose";
 import DefaultUser from "../models/User.js";
-import { generateId } from "../utils/generateId.js";
+import { generateBookingId, decodeBookingMedia } from "../utils/generateId.js";
 import { logAction } from "../utils/auditLogger.js";
 import { sendEmail } from '../utils/emailService.js';
 import { sendBookingWhatsApp, sendCancelWhatsApp } from '../utils/whatsappService.js';
@@ -238,7 +238,6 @@ export const createAdminBooking = async (req, res) => {
       nationality, identityType, identityNumber,
       emergencyContactName, emergencyContactPhone,
       guestHouseId: guestHouse._id,
-      bookingId: null,
     }, req.tenantDb);
 
     const initialGuests = [
@@ -267,7 +266,7 @@ export const createAdminBooking = async (req, res) => {
       })),
     ];
 
-    const generatedBookingId = await generateId('booking', req.tenantDb).catch(() => null);
+    const generatedBookingId = await generateBookingId(req.tenantDb);
 
     const booking = await Booking.create({
       bookingId: generatedBookingId,
@@ -282,19 +281,8 @@ export const createAdminBooking = async (req, res) => {
       familyMembers: familyMembersWithImages,
       guests: initialGuests,
       specialRequests: specialRequests?.trim(),
-      bookingSource: "admin",
       createdBy: req.user?._id,
     });
-
-    upsertNormalUser({
-      fullName, email, phone, address,
-      dateOfBirth: dateOfBirth || null,
-      gender: gender || null,
-      nationality, identityType, identityNumber,
-      emergencyContactName, emergencyContactPhone,
-      guestHouseId: guestHouse._id,
-      bookingId: booking._id,
-    }, req.tenantDb).catch((error) => console.error("NormalUser upsert error:", error));
 
     const { sendEmail: shouldSendEmail, sendWhatsapp: shouldSendWhatsapp } = await getNotificationConfig(req.tenantModels, guestHouse);
 
@@ -385,7 +373,7 @@ export const createBooking = async (req, res) => {
       return res.status(400).json({ message: "This bed is already booked for the selected dates" });
     }
 
-    const generatedBookingId = await generateId('booking', req.tenantDb).catch(() => null);
+    const generatedBookingId = await generateBookingId(req.tenantDb);
 
     const newBooking = new Booking({
       bookingId: generatedBookingId,
@@ -516,7 +504,7 @@ export const getAllBookings = async (req, res) => {
 
     const totalPages = Math.ceil(totalCount / limit);
 
-    res.json({ bookings, totalCount, totalPages, currentPage: page, limit });
+    res.json({ bookings: decodeBookingMedia(bookings), totalCount, totalPages, currentPage: page, limit });
   } catch (error) {
     console.error("Error fetching all bookings:", error);
     res.status(500).json({ message: "Server error fetching bookings" });
@@ -647,7 +635,7 @@ export const getUserBookingHistory = async (req, res) => {
       .lean();
 
     const formattedBookings = bookings.map((b) => ({
-      ...b,
+      ...decodeBookingMedia(b),
       bookingId: b.bookingId || `BK-${String(b._id).slice(-8).toUpperCase()}`,
     }));
 
@@ -670,7 +658,7 @@ export const getMyBookings = async (req, res) => {
       .lean();
 
     const formattedBookings = bookings.map((b) => ({
-      ...b,
+      ...decodeBookingMedia(b),
       bookingId: b.bookingId || `BK-${String(b._id).slice(-8).toUpperCase()}`,
     }));
 
@@ -1046,14 +1034,16 @@ export const getBookingById = async (req, res) => {
       booking.nationality = booking.nationality || booking.userId.nationality || 'Indian';
     }
 
-    if (!booking.verificationImage) {
-      const primaryGuest = booking.guests?.find((g) => g.role === 'PRIMARY');
+    const decodedBooking = decodeBookingMedia(booking);
+
+    if (!decodedBooking.verificationImage) {
+      const primaryGuest = decodedBooking.guests?.find((g) => g.role === 'PRIMARY');
       if (primaryGuest?.document?.url) {
-        booking.verificationImage = primaryGuest.document.url;
+        decodedBooking.verificationImage = primaryGuest.document.url;
       }
     }
 
-    res.json({ booking });
+    res.json({ booking: decodedBooking });
   } catch (error) {
     console.error("Error fetching booking:", error);
     res.status(500).json({ message: "Server error fetching booking" });
@@ -1150,7 +1140,6 @@ export const updateAdminBooking = async (req, res) => {
         gender: gender || null,
         nationality, identityType, identityNumber,
         emergencyContactName, emergencyContactPhone,
-        bookingId: id,
       }, req.tenantDb).catch((err) => console.error("NormalUser upsert error:", err));
     }
 

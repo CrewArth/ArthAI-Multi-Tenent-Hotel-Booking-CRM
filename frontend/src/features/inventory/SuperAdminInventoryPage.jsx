@@ -22,7 +22,7 @@ import {
 } from 'lucide-react';
 import './inventory.css';
 
-const INITIAL_FORM = { name: '', initials: '', description: '', unit: 'piece', quantity: '', price: '0', costPrice: '', isChargeable: false, scope: 'central', guestHouseId: '' };
+const INITIAL_FORM = { name: '', itemCode: '', description: '', unit: 'piece', quantity: '', price: '0', costPrice: '', isChargeable: false, scope: 'central', guestHouseId: '' };
 const PAGE_SIZE = 10;
 
 export default function SuperAdminInventoryPage() {
@@ -72,7 +72,7 @@ export default function SuperAdminInventoryPage() {
   const submitItem = async (event) => {
     event.preventDefault();
     if (form.scope === 'hotel' && !form.guestHouseId) return toast.warn('Select a hotel');
-    if (!/^[A-Z]{1,2}$/.test(form.initials)) return toast.warn('Initials must be one or two capital letters');
+    if (!/^[A-Z0-9_-]{1,20}$/.test(form.itemCode)) return toast.warn('Item code must be 1–20 letters, numbers, hyphens, or underscores');
     try {
       setSubmitting(true);
       await api.post('/api/inventory/items/add', { ...form, quantity: Number(form.quantity), price: form.isChargeable ? Number(form.price) : 0, costPrice: Number(form.costPrice), guestHouseId: form.scope === 'hotel' ? form.guestHouseId : undefined });
@@ -124,7 +124,7 @@ export default function SuperAdminInventoryPage() {
       <div className="inventory-modal-header"><h2>Add Item</h2><button type="button" onClick={() => setShowForm(false)}>×</button></div>
       <div className="inventory-modal-form">
         <label className="inventory-field inventory-field--wide"><span>Item Name</span><input required placeholder="e.g. Bath Towel" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
-        <label className="inventory-field"><span>Item Initials</span><input required maxLength="2" pattern="[A-Z]{1,2}" placeholder="BT" value={form.initials} onChange={(e) => setForm({ ...form, initials: e.target.value.replace(/[^a-z]/gi, '').toUpperCase().slice(0, 2) })} /></label>
+        <label className="inventory-field"><span>Item Code</span><input required maxLength="20" placeholder="BT-001" value={form.itemCode} onChange={(e) => setForm({ ...form, itemCode: e.target.value.replace(/[^a-z0-9_-]/gi, '').toUpperCase().slice(0, 20) })} /></label>
         <label className="inventory-field inventory-checkbox"><input type="checkbox" checked={form.isChargeable} onChange={(e) => setForm({ ...form, isChargeable: e.target.checked, price: e.target.checked ? '' : '0' })} /><span>Chargeable to hotel</span></label>
         <label className="inventory-field inventory-field--wide"><span>Description <em>Optional</em></span><input placeholder="Add a short item description" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></label>
         <label className="inventory-field"><span>Unit</span><select value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })}>{inventoryUnits.map((unit) => <option key={unit.value} value={unit.value}>{unit.label}</option>)}</select></label>
@@ -204,14 +204,14 @@ export function InventoryTable({
 
     cols.push(
       {
-        key: 'initials',
-        header: 'Initials',
+        key: 'itemCode',
+        header: 'Item Code',
         icon: <Tag size={13} />,
-        width: '85px',
+        width: '120px',
         align: 'center',
         render: (entry) => (
           <span className="inventory-initials">
-            {entry.itemId?.initials || '—'}
+            {entry.itemId?.itemCode || '—'}
           </span>
         ),
       },

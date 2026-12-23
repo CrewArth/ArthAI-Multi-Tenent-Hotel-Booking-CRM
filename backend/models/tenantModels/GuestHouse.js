@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { encodeUrl, decodeUrl } from '../../utils/generateId.js';
 
 const guestHouseSchema = new mongoose.Schema({
   guestHouseId: { type: String, unique: true, required: true },
@@ -10,7 +11,7 @@ const guestHouseSchema = new mongoose.Schema({
     state: { type: String, required: true }
   },
 
-  image: { type: String },
+  image: { type: String, set: encodeUrl, get: decodeUrl },
   
   description: { type: String },
 
@@ -28,7 +29,7 @@ const guestHouseSchema = new mongoose.Schema({
     keySecret: { type: String, default: null },
     webhookSecret: { type: String, default: null },
   },
-}, { timestamps: true });
+}, { timestamps: true, toJSON: { getters: true }, toObject: { getters: true } });
 
 guestHouseSchema.index({ maintenance: 1 });
 

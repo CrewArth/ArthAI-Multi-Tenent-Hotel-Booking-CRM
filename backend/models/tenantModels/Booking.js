@@ -1,12 +1,13 @@
 import mongoose from "mongoose";
+import { encodeUrl, decodeUrl } from "../../utils/generateId.js";
 
 const bookingSchema = new mongoose.Schema(
   {
     bookingId: {
       type: String,
       trim: true,
+      unique: true,
       sparse: true,
-      index: true,
     },
     userId: {
       type: mongoose.Schema.Types.ObjectId,
@@ -43,13 +44,13 @@ const bookingSchema = new mongoose.Schema(
       enum: ["pending", "approved", "confirmed", "checked-in", "checked-out", "cancelled", "rejected"],
       default: "pending",
     },
-    verificationImage: { type: String },
+    verificationImage: { type: String, set: encodeUrl, get: decodeUrl },
     familyMembers: [
       {
         name: { type: String, trim: true },
         relation: { type: String, trim: true },
         age: { type: Number, min: 0 },
-        verificationImage: { type: String },
+        verificationImage: { type: String, set: encodeUrl, get: decodeUrl },
       },
     ],
     guests: [
@@ -65,7 +66,7 @@ const bookingSchema = new mongoose.Schema(
         age: { type: Number, min: 0 },
         document: {
           label: { type: String, trim: true },
-          url: { type: String },
+          url: { type: String, set: encodeUrl, get: decodeUrl },
           uploadedVia: { type: String, enum: ["manual", "qr"], default: "manual" },
           uploadedAt: { type: Date },
         },
@@ -82,15 +83,10 @@ const bookingSchema = new mongoose.Schema(
         name: { type: String },
       },
     },
-    bookingSource: {
-      type: String,
-      enum: ["self", "admin"],
-      default: "self",
-    },
     specialRequests: { type: String },
     isCheckedOut: { type: Boolean, default: false },
   },
-  { timestamps: true },
+  { timestamps: true, toJSON: { getters: true }, toObject: { getters: true } },
 );
 
 bookingSchema.index({ bedId: 1, status: 1, checkIn: 1, checkOut: 1 });

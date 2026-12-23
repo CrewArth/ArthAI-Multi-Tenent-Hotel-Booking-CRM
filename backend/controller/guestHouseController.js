@@ -1,6 +1,6 @@
 import { logAction } from '../utils/auditLogger.js';
 import { deleteFromS3 } from "../utils/s3Client.js";
-import { generateId } from '../utils/generateId.js';
+import { generateUniqueGuestHouseId, decodeGuestHouseMedia, decodeUrl } from '../utils/generateId.js';
 import { getCache, setCache, deletePatternCache } from '../config/redis.js';
 import { isObjectId } from '../utils/isObjectId.js';
 import { ensureHotelScopedCredentialIndex, generateHotelScopedCredentials } from '../utils/adminCredentials.js';
@@ -30,7 +30,7 @@ export const createGuestHouse = async (req, res) => {
     }
 
     const imageUrl = req.optimizedImageUrl || null;
-    const newGuestHouseId = await generateId('guesthouse', req.tenantDb);
+    const newGuestHouseId = await generateUniqueGuestHouseId(GuestHouse);
     const isDynamic = req.body.dynamicPricing === true || req.body.dynamicPricing === 'true';
 
     const guestHouse = await GuestHouse.create({
@@ -154,15 +154,16 @@ export const getGuestHouses = async (req, res) => {
 
     const guestHouses = await GuestHouse.find().sort({ guestHouseId: 1 }).lean();
 
-    let enriched = guestHouses;
-    if (Configuration && guestHouses.length > 0) {
+    const decodedGuestHouses = decodeGuestHouseMedia(guestHouses);
+    let enriched = decodedGuestHouses;
+    if (Configuration && decodedGuestHouses.length > 0) {
       const configs = await Configuration.find({
-        guestHouseId: { $in: guestHouses.map((g) => g._id) }
+        guestHouseId: { $in: decodedGuestHouses.map((g) => g._id) }
       }).lean();
       const configMap = new Map();
       configs.forEach((c) => configMap.set(String(c.guestHouseId), c));
 
-      enriched = guestHouses.map((gh) => {
+      enriched = decodedGuestHouses.map((gh) => {
         const cfg = configMap.get(String(gh._id));
         const isDynamic = gh.dynamicPricing !== undefined
           ? Boolean(gh.dynamicPricing)
@@ -234,7 +235,7 @@ export const deleteGuestHouse = async (req, res) => {
       return res.status(404).json({ error: "Guest House not found" });
     }
 
-    await deleteFromS3(guestHouse.image);
+    await deleteFromS3(decodeUrl(guestHouse.image));
 
     const rooms = await Room.find({ guestHouseId });
     const roomIds = rooms.map((room) => room._id);
@@ -374,7 +375,7 @@ export const getGuestHouseById = async (req, res) => {
       return res.status(404).json({ message: "Guest House not found" });
     }
 
-    const ghObj = { ...guestHouse };
+    const ghObj = decodeGuestHouseMedia({ ...guestHouse });
     if (Configuration) {
       const cfg = await Configuration.findOne({ guestHouseId: guestHouse._id }).lean();
       const isDynamic = ghObj.dynamicPricing !== undefined

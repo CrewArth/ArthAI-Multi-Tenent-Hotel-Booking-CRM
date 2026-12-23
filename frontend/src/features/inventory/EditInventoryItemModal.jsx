@@ -8,7 +8,7 @@ export default function EditInventoryItemModal({ entry, onClose, onSaved }) {
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState({
     name: entry.itemId?.name || '',
-    initials: entry.itemId?.initials || '',
+    itemCode: entry.itemId?.itemCode || '',
     description: entry.itemId?.description || '',
     unit: entry.itemId?.unit || 'piece',
     quantity: String(entry.quantity ?? 0),
@@ -26,7 +26,7 @@ export default function EditInventoryItemModal({ entry, onClose, onSaved }) {
 
   const submit = async (event) => {
     event.preventDefault();
-    if (!/^[A-Z]{1,2}$/.test(form.initials)) return toast.warn('Initials must be one or two capital letters');
+    if (!/^[A-Z0-9_-]{1,20}$/.test(form.itemCode)) return toast.warn('Item code must be 1–20 letters, numbers, hyphens, or underscores');
     try {
       setSaving(true);
       await api.post(`/api/inventory/items/${entry._id}/update`, {
@@ -44,10 +44,10 @@ export default function EditInventoryItemModal({ entry, onClose, onSaved }) {
   return <div className="inventory-modal-backdrop" onClick={onClose}>
     <form className="inventory-modal" role="dialog" aria-modal="true" aria-labelledby="edit-inventory-title" onSubmit={submit} onClick={(event) => event.stopPropagation()}>
       <div className="inventory-modal-header"><h2 id="edit-inventory-title">Edit Inventory Item</h2><button type="button" aria-label="Close" onClick={onClose}>×</button></div>
-      <p className="inventory-modal-note">Changes to the item name, initials, unit, and chargeability apply to every stock location.</p>
+      <p className="inventory-modal-note">Changes to the item name, item code, unit, and chargeability apply to every stock location.</p>
       <div className="inventory-modal-form">
         <label className="inventory-field inventory-field--wide"><span>Item Name</span><input ref={nameInput} required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
-        <label className="inventory-field"><span>Item Initials</span><input required maxLength="2" pattern="[A-Z]{1,2}" value={form.initials} onChange={(e) => setForm({ ...form, initials: e.target.value.replace(/[^a-z]/gi, '').toUpperCase().slice(0, 2) })} /></label>
+        <label className="inventory-field"><span>Item Code</span><input required maxLength="20" placeholder="BT-001" value={form.itemCode} onChange={(e) => setForm({ ...form, itemCode: e.target.value.replace(/[^a-z0-9_-]/gi, '').toUpperCase().slice(0, 20) })} /></label>
         <label className="inventory-field inventory-checkbox"><input type="checkbox" checked={form.isChargeable} onChange={(e) => setForm({ ...form, isChargeable: e.target.checked, price: e.target.checked ? '' : '0' })} /><span>Chargeable to hotel</span></label>
         <label className="inventory-field inventory-field--wide"><span>Description <em>Optional</em></span><input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></label>
         <label className="inventory-field"><span>Unit</span><select value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })}>{inventoryUnits.map((unit) => <option key={unit.value} value={unit.value}>{unit.label}</option>)}</select></label>

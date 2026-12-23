@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { encodeUrl, decodeUrl } from '../utils/generateId.js';
 
 const guestHouseSchema = new mongoose.Schema({
   guestHouseId: { type: String, unique: true, required: true },
@@ -10,7 +11,7 @@ const guestHouseSchema = new mongoose.Schema({
     state: { type: String, required: true }
   },
 
-  image: { type: String },
+  image: { type: String, set: encodeUrl, get: decodeUrl },
   
   description: { type: String },
 
@@ -21,7 +22,7 @@ const guestHouseSchema = new mongoose.Schema({
   sendEmail: { type: Boolean, default: true },
 
   sendWhatsapp: { type: Boolean, default: false }
-}, { timestamps: true });
+}, { timestamps: true, toJSON: { getters: true }, toObject: { getters: true } });
 
 // guestHouseId and guestHouseName already have unique: true which creates indexes.
 // Add index for maintenance filter used in report filter dropdowns.

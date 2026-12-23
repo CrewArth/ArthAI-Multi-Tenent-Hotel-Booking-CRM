@@ -1,9 +1,6 @@
 import DefaultUser from "../models/User.js";
 import { syncCentralUserSafely } from "./centralUserDirectory.js";
 
-/**
- * Upsert a guest into the User collection with role = "USER".
- */
 export const upsertNormalUser = async ({
   fullName,
   email,
@@ -17,7 +14,6 @@ export const upsertNormalUser = async ({
   emergencyContactName,
   emergencyContactPhone,
   guestHouseId,
-  bookingId,
 }, tenantDbOrUserModel = null) => {
   let User = DefaultUser;
   if (tenantDbOrUserModel?.model) {
@@ -42,46 +38,39 @@ export const upsertNormalUser = async ({
     });
   }
 
-  const nameParts  = (fullName || "").trim().split(/\s+/);
-  const firstName  = nameParts[0] || "Guest";
-  const lastName   = nameParts.slice(1).join(" ") || "";
+  const nameParts = (fullName || "").trim().split(/\s+/);
+  const firstName = nameParts[0] || "Guest";
+  const lastName = nameParts.slice(1).join(" ") || "";
 
   const profileUpdate = {
     firstName,
     lastName,
-    ...(normalizedEmail               && { email:                normalizedEmail }),
-    ...(normalizedPhone               && { phone:                normalizedPhone }),
-    ...(address?.trim()               && { address:              address.trim() }),
-    ...(dateOfBirth                   && { dateOfBirth }),
-    ...(gender                        && { gender }),
-    ...(nationality?.trim()           && { nationality:          nationality.trim() }),
-    ...(identityType                  && { identityType }),
-    ...(identityNumber?.trim()        && { identityNumber:       identityNumber.trim() }),
-    ...(emergencyContactName?.trim()  && { emergencyContactName: emergencyContactName.trim() }),
+    ...(normalizedEmail && { email: normalizedEmail }),
+    ...(normalizedPhone && { phone: normalizedPhone }),
+    ...(address?.trim() && { address: address.trim() }),
+    ...(dateOfBirth && { dateOfBirth }),
+    ...(gender && { gender }),
+    ...(nationality?.trim() && { nationality: nationality.trim() }),
+    ...(identityType && { identityType }),
+    ...(identityNumber?.trim() && { identityNumber: identityNumber.trim() }),
+    ...(emergencyContactName?.trim() && { emergencyContactName: emergencyContactName.trim() }),
     ...(emergencyContactPhone?.trim() && { emergencyContactPhone: emergencyContactPhone.trim() }),
-    lastBookingAt: new Date(),
   };
 
   if (existingUser) {
     existingUser.set(profileUpdate);
-    if (bookingId && !existingUser.bookingIds.map(String).includes(String(bookingId))) {
-      existingUser.bookingIds.push(bookingId);
-    }
-    existingUser.totalBookings = existingUser.bookingIds.length;
     await existingUser.save();
     if (tenantDbOrUserModel?.name) {
       await syncCentralUserSafely({ user: existingUser, dbName: tenantDbOrUserModel.name }, 'normal user upsert');
     }
-    console.log(`👤 NormalUser updated: ${existingUser.email || existingUser.phone}`);
+    console.log(`NormalUser updated: ${existingUser.email || existingUser.phone}`);
     return existingUser;
   }
 
   const newUser = await User.create({
     ...profileUpdate,
-    role:                   "USER",
-    password:               null,
-    bookingIds:             bookingId ? [bookingId] : [],
-    totalBookings:          bookingId ? 1 : 0,
+    role: "USER",
+    password: null,
     registeredGuestHouseId: guestHouseId || null,
   });
 

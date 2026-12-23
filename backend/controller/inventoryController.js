@@ -12,6 +12,7 @@ const addItemSearch = async (query, Item, value) => {
   const itemIds = await Item.find({
     $or: [
       { name: { $regex: escapedSearch, $options: 'i' } },
+      { itemCode: { $regex: escapedSearch, $options: 'i' } },
       { initials: { $regex: escapedSearch, $options: 'i' } },
       { description: { $regex: escapedSearch, $options: 'i' } },
     ],
@@ -59,14 +60,14 @@ const allowHotelPriceChange = async (Configuration) => {
 
 const itemPayload = (body) => {
   const name = String(body?.name || '').trim();
-  const initials = String(body?.initials || '').trim().toUpperCase();
+  const itemCode = String(body?.itemCode || '').trim().toUpperCase();
   const unit = String(body?.unit || 'piece').trim();
   const quantity = Number(body?.quantity);
   const price = Number(body?.price);
   const costPrice = Number(body?.costPrice);
   const isChargeable = body?.isChargeable === undefined ? true : body.isChargeable;
-  if (!name || !/^[A-Z]{1,2}$/.test(initials) || !unit || typeof isChargeable !== 'boolean' || body?.quantity === '' || body?.price === '' || body?.costPrice === '' || !Number.isInteger(quantity) || quantity < 0 || !Number.isFinite(price) || price < 0 || !Number.isFinite(costPrice) || costPrice < 0) return null;
-  return { name, initials, description: String(body?.description || '').trim(), unit, quantity, price: isChargeable ? price : 0, costPrice, isChargeable };
+  if (!name || !itemCode || !/^[A-Z0-9_-]{1,20}$/.test(itemCode) || !unit || typeof isChargeable !== 'boolean' || body?.quantity === '' || body?.price === '' || body?.costPrice === '' || !Number.isInteger(quantity) || quantity < 0 || !Number.isFinite(price) || price < 0 || !Number.isFinite(costPrice) || costPrice < 0) return null;
+  return { name, itemCode, description: String(body?.description || '').trim(), unit, quantity, price: isChargeable ? price : 0, costPrice, isChargeable };
 };
 
 const chargeablePrice = (item, price) => item?.isChargeable === false ? 0 : price;
@@ -101,26 +102,26 @@ export const addItem = async (req, res) => {
   try {
     const { Item, Inventory, GuestHouse } = req.tenantModels;
     const details = itemPayload(req.body);
-    if (!details) return res.status(400).json({ message: 'Enter a name, one or two letter initials, quantity, price, and cost price.' });
+    if (!details) return res.status(400).json({ message: 'Enter a valid name, item code, quantity, price, and cost price.' });
 
     const hotel = req.body?.guestHouseId ? await resolveGuestHouse(GuestHouse, req.body.guestHouseId) : null;
     if (req.body?.guestHouseId && !hotel) return res.status(404).json({ message: 'Hotel not found.' });
 
     let item = await Item.findOne({ name: details.name });
-    if (item && ((item.initials && item.initials !== details.initials) || item.isChargeable !== details.isChargeable)) {
-      return res.status(409).json({ message: 'This item already exists with different initials or chargeability. Edit the item first.' });
+    if (item && ((item.itemCode && item.itemCode !== details.itemCode) || item.isChargeable !== details.isChargeable)) {
+      return res.status(409).json({ message: 'This item already exists with a different item code or chargeability. Edit the item first.' });
     }
     if (!item) {
       item = await Item.create({
         name: details.name,
-        initials: details.initials,
+        itemCode: details.itemCode,
         description: details.description,
         unit: details.unit,
         isChargeable: details.isChargeable,
         createdBy: req.user._id,
       });
-    } else if (!item.initials) {
-      item.initials = details.initials;
+    } else if (!item.itemCode) {
+      item.itemCode = details.itemCode;
       await item.save();
     }
 
@@ -132,7 +133,7 @@ export const addItem = async (req, res) => {
         $setOnInsert: { itemId: item._id, guestHouseId: hotel?._id || null, createdBy: req.user._id },
       },
       { new: true, upsert: true, runValidators: true }
-    ).populate('itemId', 'name initials description unit isChargeable').populate('guestHouseId', 'guestHouseName');
+    ).populate('itemId', 'name itemCode description unit isChargeable').populate('guestHouseId', 'guestHouseName');
 
     return res.status(201).json({ message: 'Inventory added successfully.', inventory });
   } catch (error) {
@@ -145,7 +146,7 @@ export const addItem = async (req, res) => {
 export const updateItem = async (req, res) => {
   if (!isObjectId(req.params.id)) return res.status(400).json({ message: 'Invalid inventory item.' });
   const details = itemPayload(req.body);
-  if (!details) return res.status(400).json({ message: 'Enter a name, one or two letter initials, quantity, price, and cost price.' });
+  if (!details) return res.status(400).json({ message: 'Enter a valid name, item code, quantity, price, and cost price.' });
   const { Inventory, Item } = req.tenantModels;
   const session = await req.tenantDb.startSession();
   try {
@@ -156,13 +157,13 @@ export const updateItem = async (req, res) => {
       if (!item) throw new Error('ITEM_NOT_FOUND');
       const duplicate = await Item.findOne({ name: details.name, _id: { $ne: item._id } }).session(session);
       if (duplicate) throw new Error('DUPLICATE_ITEM');
-      item.set({ name: details.name, initials: details.initials, description: details.description, unit: details.unit, isChargeable: details.isChargeable });
+      item.set({ name: details.name, itemCode: details.itemCode, description: details.description, unit: details.unit, isChargeable: details.isChargeable });
       await item.save({ session });
       inventory.set({ quantity: details.quantity, price: details.price, costPrice: details.costPrice, updatedBy: req.user._id });
       await inventory.save({ session });
       if (!details.isChargeable) await Inventory.updateMany({ itemId: item._id }, { $set: { price: 0, updatedBy: req.user._id } }, { session });
     });
-    const inventory = await Inventory.findById(req.params.id).populate('itemId', 'name initials description unit isChargeable').populate('guestHouseId', 'guestHouseName');
+    const inventory = await Inventory.findById(req.params.id).populate('itemId', 'name itemCode description unit isChargeable').populate('guestHouseId', 'guestHouseName');
     return res.json({ message: 'Inventory item updated.', inventory });
   } catch (error) {
     if (error.message === 'INVENTORY_NOT_FOUND' || error.message === 'ITEM_NOT_FOUND') return res.status(404).json({ message: 'Inventory item not found.' });
@@ -206,7 +207,7 @@ export const listInventory = async (req, res) => {
     const [totalCount, inventory] = await Promise.all([
       Inventory.countDocuments(query),
       Inventory.find(query)
-        .populate('itemId', 'name initials description unit isChargeable')
+        .populate('itemId', 'name itemCode description unit isChargeable')
         .populate('guestHouseId', 'guestHouseName guestHouseId')
         .sort({ updatedAt: -1 })
         .skip((page - 1) * PAGE_SIZE)
@@ -234,7 +235,7 @@ export const listHotelInventory = async (req, res) => {
       Inventory.countDocuments(query),
       Inventory.find(query)
         .select('-costPrice')
-        .populate('itemId', 'name initials description unit isChargeable')
+        .populate('itemId', 'name itemCode description unit isChargeable')
         .sort({ updatedAt: -1 })
         .skip((page - 1) * PAGE_SIZE)
         .limit(PAGE_SIZE)
@@ -258,7 +259,7 @@ export const listAvailableItems = async (req, res) => {
       Inventory.countDocuments(query),
       Inventory.find(query)
         .select('-costPrice')
-        .populate('itemId', 'name initials description unit isChargeable')
+        .populate('itemId', 'name itemCode description unit isChargeable')
         .sort({ updatedAt: -1 })
         .skip((page - 1) * PAGE_SIZE)
         .limit(PAGE_SIZE)

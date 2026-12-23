@@ -136,20 +136,6 @@ const userSchema = new mongoose.Schema({
         ref: "GuestHouse",
         default: null,
     },
-    bookingIds: [
-        {
-            type: mongoose.Schema.Types.ObjectId,
-            ref: "Booking",
-        },
-    ],
-    totalBookings: {
-        type: Number,
-        default: 0,
-    },
-    lastBookingAt: {
-        type: Date,
-        default: null,
-    },
 }, { timestamps: true });
 
 userSchema.pre('save', async function(next) {
