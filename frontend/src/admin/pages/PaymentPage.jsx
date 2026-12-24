@@ -2,16 +2,48 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 import { toast } from 'react-toastify';
+import {
+  ArrowLeft,
+  Banknote,
+  Building2,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  CreditCard,
+  Loader2,
+  MoreHorizontal,
+  Plus,
+  Receipt,
+  Smartphone,
+  Trash2,
+  X,
+  Zap,
+} from 'lucide-react';
 import api from '../../utils/api';
-
-const steps = ['Booking Summary', 'Extras / Charges', 'Payment'];
-import { PAYMENT_METHODS as paymentMethods, DEFAULT_PAYMENT_METHOD } from '../../common/paymentMethods.js';
+import { PAYMENT_METHODS, DEFAULT_PAYMENT_METHOD } from '../../common/paymentMethods.js';
 import { startRazorpayCheckout } from '../../features/payment-gateway/loadRazorpay.js';
+import '../../features/checkout/checkout.css';
+
+const RAZORPAY_METHOD = 'Online (Razorpay)';
+const checkoutPaymentMethods = [...PAYMENT_METHODS, RAZORPAY_METHOD];
+const steps = ['Stay summary', 'Extras and charges', 'Payment'];
+
+const METHOD_ICONS = {
+  Cash: Banknote,
+  'Debit Card': CreditCard,
+  'Credit Card': CreditCard,
+  UPI: Smartphone,
+  'Bank Transfer': Building2,
+  Other: MoreHorizontal,
+  [RAZORPAY_METHOD]: Zap,
+};
 
 const formatDate = (value) => {
   if (!value) return '—';
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleDateString('en-IN');
+  return Number.isNaN(date.getTime())
+    ? '—'
+    : date.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
 };
 
 const currency = (value) =>
@@ -61,8 +93,6 @@ const PaymentPage = ({ isOpen = false, onClose, bookingId: bookingIdProp, onInvo
   const [taxes, setTaxes] = useState([]);
   const logoUrl = useSelector((state) => state.siteSettings.logoUrl);
   const siteName = useSelector((state) => state.siteSettings.siteName);
-  const onlinePaymentEnabled = useSelector((state) => state.siteSettings.onlinePaymentEnabled);
-  const availablePaymentMethods = onlinePaymentEnabled ? [...paymentMethods, 'Online (Razorpay)'] : paymentMethods;
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -71,7 +101,7 @@ const PaymentPage = ({ isOpen = false, onClose, bookingId: bookingIdProp, onInvo
 
   useEffect(() => {
     if (!bookingId) {
-      setError('No booking was selected for checkout.');
+      setError('No booking was selected for checkout');
       setLoading(false);
       return;
     }
@@ -80,11 +110,48 @@ const PaymentPage = ({ isOpen = false, onClose, bookingId: bookingIdProp, onInvo
       try {
         setLoading(true);
         setError('');
-        const response = await api.get(`/api/bookings/${bookingId}`);
-        setBooking(response.data?.booking || null);
+        const [bookingRes, suppliesRes] = await Promise.allSettled([
+          api.get(`/api/bookings/${bookingId}`),
+          api.post('/api/inventory/booking/items/list', {
+            bookingId,
+            unbilledOnly: true,
+            page: 1,
+            limit: 100,
+          }),
+        ]);
+
+        if (bookingRes.status === 'fulfilled') {
+          setBooking(bookingRes.value.data?.booking || null);
+        } else {
+          throw bookingRes.reason;
+        }
+
+        if (suppliesRes.status === 'fulfilled') {
+          const issues = suppliesRes.value.data?.issues || [];
+          const prefilled = [];
+          for (const issue of issues) {
+            for (const item of issue.items || []) {
+              const qty = Number(item.quantity || 0);
+              const price = Number(item.price || 0);
+              if (qty <= 0) continue;
+              const codeSuffix = item.itemId?.itemCode ? ` (${item.itemId.itemCode})` : '';
+              prefilled.push({
+                name: `${item.itemId?.name || 'Inventory item'}${codeSuffix}`,
+                quantity: String(qty),
+                unitPrice: String(price),
+                total: qty * price,
+                fromInventory: true,
+                itemIssueId: issue._id,
+              });
+            }
+          }
+          if (prefilled.length > 0) {
+            setExtras(prefilled);
+          }
+        }
       } catch (err) {
         console.error(err);
-        setError('Unable to load booking details for payment.');
+        setError('Unable to load booking details for payment');
       } finally {
         setLoading(false);
       }
@@ -106,7 +173,6 @@ const PaymentPage = ({ isOpen = false, onClose, bookingId: bookingIdProp, onInvo
   const subtotal = roomCharges;
 
   const extrasTotal = useMemo(() => extras.reduce((sum, item) => sum + Number(item.total || 0), 0), [extras]);
-  // Taxes: fetch active taxes and apply on (subtotal + extras)
   const taxableBase = subtotal + extrasTotal;
   const taxBreakdown = useMemo(() => {
     if (!Array.isArray(taxes) || taxes.length === 0) return [];
@@ -139,13 +205,12 @@ const PaymentPage = ({ isOpen = false, onClose, bookingId: bookingIdProp, onInvo
   }, []);
 
   const updateExtra = (index, field, value) => {
-    const nextExtras = [...extras];
-    nextExtras[index][field] = value;
-
-    const quantity = Number(nextExtras[index].quantity || 0);
-    const unitPrice = Number(nextExtras[index].unitPrice || 0);
-    nextExtras[index].total = quantity * unitPrice;
-
+    const nextExtras = extras.map((item, i) => {
+      if (i !== index) return item;
+      const updated = { ...item, [field]: value };
+      updated.total = Number(updated.quantity || 0) * Number(updated.unitPrice || 0);
+      return updated;
+    });
     setExtras(nextExtras);
   };
 
@@ -158,13 +223,12 @@ const PaymentPage = ({ isOpen = false, onClose, bookingId: bookingIdProp, onInvo
       setExtras([{ name: '', quantity: '1', unitPrice: '0', total: 0 }]);
       return;
     }
-
     setExtras(extras.filter((_, itemIndex) => itemIndex !== index));
   };
 
   const submitPayment = async () => {
     if (!isPaymentValid) {
-      toast.error('Please enter a valid payment amount that does not exceed the outstanding balance.');
+      toast.error('Enter a valid payment amount that does not exceed the balance due');
       return;
     }
 
@@ -186,17 +250,16 @@ const PaymentPage = ({ isOpen = false, onClose, bookingId: bookingIdProp, onInvo
         bookingDetails: booking,
       };
 
-      // Create payment record in backend (marks booking as checked out)
-      if (paymentMethod === 'Online (Razorpay)') {
+      if (paymentMethod === RAZORPAY_METHOD) {
         await startRazorpayCheckout({
           bookingId,
           amount: paymentAmountValue,
           customer: {
-            name: booking?.guestName || `${booking?.userId?.firstName || ''} ${booking?.userId?.lastName || ''}`.trim(),
-            email: booking?.email || booking?.userId?.email || '',
-            contact: booking?.phone || booking?.userId?.phoneNumber || '',
+            name: guestName !== '—' ? guestName : 'Guest',
+            email: booking?.userId?.email || '',
+            contact: booking?.userId?.phone || '',
           },
-          siteName,
+          siteName: siteName || 'Hotel Booking',
           taxesTotal,
           taxBreakdown,
           invoice,
@@ -212,14 +275,13 @@ const PaymentPage = ({ isOpen = false, onClose, bookingId: bookingIdProp, onInvo
             taxesTotal,
             taxBreakdown,
             invoiceId: invoice.id,
-            invoice: invoice,
+            invoice,
             outstanding_payment: false,
           });
-          // update local booking state to reflect checked-out
           setBooking((b) => ({ ...(b || {}), isCheckedOut: true }));
         } catch (err) {
           console.error('Failed to save payment record:', err);
-          toast.warn('Payment recorded locally but failed to persist to server.');
+          toast.warn('Payment recorded locally but failed to persist to server');
         }
       }
 
@@ -233,7 +295,7 @@ const PaymentPage = ({ isOpen = false, onClose, bookingId: bookingIdProp, onInvo
       if (response.data?.type === 'application/json') {
         const text = await response.data.text();
         const json = JSON.parse(text);
-        throw new Error(json.error || 'Could not generate invoice PDF.');
+        throw new Error(json.error || 'Could not generate invoice PDF');
       }
 
       const blob = new Blob([response.data], { type: 'application/pdf' });
@@ -246,7 +308,7 @@ const PaymentPage = ({ isOpen = false, onClose, bookingId: bookingIdProp, onInvo
       link.remove();
       window.URL.revokeObjectURL(url);
 
-      toast.success('Invoice PDF generated and downloaded successfully.');
+      toast.success('Invoice PDF generated and downloaded');
       if (onInvoiceGenerated) {
         onInvoiceGenerated(invoice);
       } else if (!isOpen) {
@@ -256,17 +318,16 @@ const PaymentPage = ({ isOpen = false, onClose, bookingId: bookingIdProp, onInvo
       }
     } catch (err) {
       console.error(err);
-
       if (err.response?.data instanceof Blob) {
         try {
           const text = await err.response.data.text();
           const json = JSON.parse(text);
-          toast.error(json.error || 'Could not generate invoice PDF.');
+          toast.error(json.error || 'Could not generate invoice PDF');
         } catch {
-          toast.error('Could not generate invoice PDF.');
+          toast.error('Could not generate invoice PDF');
         }
       } else {
-        toast.error(err.message || 'Could not complete payment.');
+        toast.error(err.response?.data?.message || err.message || 'Could not complete payment');
       }
     } finally {
       setSubmitting(false);
@@ -278,42 +339,100 @@ const PaymentPage = ({ isOpen = false, onClose, bookingId: bookingIdProp, onInvo
       setActiveStep((step) => Math.min(steps.length, step + 1));
       return;
     }
-
     submitPayment();
   };
 
+  const guestName = booking
+    ? `${booking.userId?.firstName || booking.fullName || ''} ${booking.userId?.lastName || ''}`.trim() || '—'
+    : '—';
+
+  const roomsLabel = booking
+    ? `${Array.isArray(booking.roomIds) && booking.roomIds.length
+      ? booking.roomIds.map((r) => (r?.roomNumber ? `Room ${r.roomNumber}` : '')).filter(Boolean).join(', ') || '—'
+      : '—'
+    }${booking.bedId?.bedNumber ? ` / Bed ${booking.bedId.bedNumber}` : ''}`
+    : '—';
+
+  const hotelName = booking?.guestHouseId?.guestHouseName || (typeof booking?.guestHouseId === 'string' ? booking.guestHouseId : '—');
+  const bookingRef = booking?.bookingId || (bookingId ? String(bookingId).slice(-8).toUpperCase() : null);
+
   const renderStepContent = () => {
     if (loading) {
-      return <p style={{ color: '#64748b' }}>Loading booking details…</p>;
+      return (
+        <div className="co-state">
+          <Loader2 size={16} strokeWidth={1.5} className="co-spin" />
+          <span>Loading booking details</span>
+        </div>
+      );
     }
 
     if (error || !booking) {
-      return <p style={{ color: '#dc2626' }}>{error || 'Booking details could not be loaded.'}</p>;
+      return (
+        <div className="co-state co-state--error">
+          <span>{error || 'Booking details could not be loaded'}</span>
+        </div>
+      );
     }
 
     if (activeStep === 1) {
       return (
-        <div style={{ display: 'grid', gap: '12px' }}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: '10px' }}>
-            {[
-              { label: 'Guest Name', value: `${booking.userId?.firstName || '—'} ${booking.userId?.lastName || ''}`.trim() || '—' },
-              { label: 'Email', value: booking.userId?.email || '—' },
-              { label: 'Phone', value: booking.userId?.phone || '—' },
-              { label: 'Hotel', value: booking.guestHouseId?.guestHouseName || booking.guestHouseId || '—' },
-              { label: 'Room / Bed', value: `${Array.isArray(booking.roomIds) && booking.roomIds.length ? booking.roomIds.map(r => r?.roomNumber ? `Room ${r.roomNumber}` : '').filter(Boolean).join(', ') || '—' : '—'}${booking.bedId?.bedNumber ? ` / Bed ${booking.bedId.bedNumber}` : ''}` },
-              { label: 'Check In', value: formatDate(booking.checkIn) },
-              { label: 'Check Out', value: formatDate(booking.checkOut) },
-              { label: 'Guests', value: (booking.familyMembers?.length || 0) + 1 },
-              { label: 'Nights', value: nights },
-              { label: 'Room Charges', value: currency(roomCharges) },
-              { label: 'Taxes', value: currency(taxesTotal) },
-              { label: 'Booking Subtotal', value: currency(subtotal) },
-            ].map((item) => (
-              <div key={item.label} style={{ padding: '10px 14px', borderRadius: '10px', background: '#f8fafc', border: '1px solid #e2e8f0' }}>
-                <div style={{ marginBottom: '4px', fontSize: '0.78rem', color: '#64748b', fontWeight: 600 }}>{item.label}</div>
-                <div style={{ fontSize: '0.9rem', color: '#0f172a', fontWeight: 700 }}>{item.value}</div>
+        <div className="co-summary-groups">
+          <div>
+            <div className="co-section-head">
+              <h2 className="co-section-title">Guest</h2>
+            </div>
+            <dl className="co-dl co-dl--guest">
+              <div className="co-dl-item">
+                <dt>Name</dt>
+                <dd>{guestName}</dd>
               </div>
-            ))}
+              <div className="co-dl-item">
+                <dt>Guests</dt>
+                <dd className="co-num">{(booking.familyMembers?.length || 0) + 1}</dd>
+              </div>
+              <div className="co-dl-item">
+                <dt>Email</dt>
+                <dd>{booking.userId?.email || '—'}</dd>
+              </div>
+              <div className="co-dl-item">
+                <dt>Phone</dt>
+                <dd className="co-num">{booking.userId?.phone || '—'}</dd>
+              </div>
+            </dl>
+          </div>
+
+          <div>
+            <div className="co-section-head">
+              <h2 className="co-section-title">Stay</h2>
+            </div>
+            <dl className="co-dl co-dl--guest">
+              <div className="co-dl-item">
+                <dt>Property</dt>
+                <dd>{hotelName}</dd>
+              </div>
+              <div className="co-dl-item">
+                <dt>Room and bed</dt>
+                <dd>{roomsLabel}</dd>
+              </div>
+              <div className="co-dl-item">
+                <dt>Check in</dt>
+                <dd className="co-num">{formatDate(booking.checkIn)}</dd>
+              </div>
+              <div className="co-dl-item">
+                <dt>Check out</dt>
+                <dd className="co-num">{formatDate(booking.checkOut)}</dd>
+              </div>
+              <div className="co-dl-item">
+                <dt>Duration</dt>
+                <dd className="co-num">
+                  {nights} {nights === 1 ? 'night' : 'nights'}
+                </dd>
+              </div>
+              <div className="co-dl-item">
+                <dt>Room rate</dt>
+                <dd className="co-num">{currency(nightlyRate)} / night</dd>
+              </div>
+            </dl>
           </div>
         </div>
       );
@@ -321,168 +440,278 @@ const PaymentPage = ({ isOpen = false, onClose, bookingId: bookingIdProp, onInvo
 
     if (activeStep === 2) {
       return (
-        <div style={{ display: 'grid', gap: '12px' }}>
-          {extras.map((item, index) => (
-            <div key={index} style={extraCardStyle}>
-              <div style={{ display: 'grid', gap: '10px', gridTemplateColumns: '1.4fr 0.7fr 0.9fr auto', alignItems: 'end' }}>
-                <label style={{ display: 'grid', gap: '4px' }}>
-                  <span style={{ fontSize: '0.82rem', fontWeight: 600 }}>Extra / Activity</span>
-                  <input value={item.name} onChange={(event) => updateExtra(index, 'name', event.target.value)} placeholder="Extra Bed / Service" style={inputStyle} />
-                </label>
-                <label style={{ display: 'grid', gap: '4px' }}>
-                  <span style={{ fontSize: '0.82rem', fontWeight: 600 }}>Qty</span>
-                  <input type="number" min="1" value={item.quantity} onChange={(event) => updateExtra(index, 'quantity', event.target.value)} style={inputStyle} />
-                </label>
-                <label style={{ display: 'grid', gap: '4px' }}>
-                  <span style={{ fontSize: '0.82rem', fontWeight: 600 }}>Unit Price</span>
-                  <input type="number" min="0" value={item.unitPrice} onChange={(event) => updateExtra(index, 'unitPrice', event.target.value)} style={inputStyle} />
-                </label>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                  <span style={{ fontSize: '0.82rem', fontWeight: 600 }}>Total</span>
-                  <strong style={{ fontSize: '0.95rem' }}>{currency(item.total || 0)}</strong>
-                  <button type="button" onClick={() => removeExtra(index)} style={removeButtonStyle}>Remove</button>
-                </div>
+        <div className="co-extras-list">
+          <div className="co-section-head">
+            <h2 className="co-section-title">Extras and charges</h2>
+          </div>
+
+          <div className="co-extra-head" aria-hidden="true">
+            <span>Item</span>
+            <span className="co-extra-head-right">Qty</span>
+            <span className="co-extra-head-right">Unit price</span>
+            <span className="co-extra-head-right">Amount</span>
+            <span />
+          </div>
+
+          <div className="co-extras-scroll">
+            {extras.map((item, index) => (
+              <div key={index} className="co-extra-row">
+                <input
+                  className="co-input co-extra-name"
+                  value={item.name}
+                  onChange={(event) => updateExtra(index, 'name', event.target.value)}
+                  placeholder="Extra bed or service"
+                  aria-label="Extra item name"
+                  readOnly={Boolean(item.fromInventory)}
+                  title={item.fromInventory ? 'Prefilled from issued room inventory' : undefined}
+                />
+                <input
+                  className="co-input co-input--num"
+                  type="number"
+                  min="1"
+                  value={item.quantity}
+                  onChange={(event) => updateExtra(index, 'quantity', event.target.value)}
+                  aria-label="Quantity"
+                  readOnly={Boolean(item.fromInventory)}
+                />
+                <input
+                  className="co-input co-input--num"
+                  type="number"
+                  min="0"
+                  value={item.unitPrice}
+                  onChange={(event) => updateExtra(index, 'unitPrice', event.target.value)}
+                  aria-label="Unit price"
+                  readOnly={Boolean(item.fromInventory)}
+                />
+                <div className="co-extra-total">{currency(item.total || 0)}</div>
+                <button
+                  type="button"
+                  className="co-icon-btn"
+                  onClick={() => removeExtra(index)}
+                  aria-label={item.fromInventory ? 'Linked to inventory' : 'Remove item'}
+                  title={item.fromInventory ? 'Linked to issued inventory' : 'Remove item'}
+                  disabled={Boolean(item.fromInventory)}
+                  style={item.fromInventory ? { opacity: 0.35, cursor: 'not-allowed' } : undefined}
+                >
+                  <Trash2 size={16} strokeWidth={1.5} />
+                </button>
               </div>
-            </div>
-          ))}
-          <button type="button" onClick={addExtra} style={secondaryButtonStyle}>+ Add Extra Item</button>
+            ))}
+          </div>
+
+          <button type="button" onClick={addExtra} className="co-add-row-btn">
+            <Plus size={16} strokeWidth={1.5} />
+            <span>Add charge</span>
+          </button>
         </div>
       );
     }
 
     return (
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '16px', alignItems: 'start' }}>
-        {/* Left Column: Summary & Taxes */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-            <div style={{ ...summaryCardStyle, borderLeft: '4px solid #2563eb', padding: '10px 14px' }}>
-              <span style={{ color: '#64748b', fontSize: '0.8rem', fontWeight: 600 }}>Total Due</span>
-              <strong style={{ fontSize: '1.25rem', color: '#0f172a' }}>{currency(bookingTotal)}</strong>
-            </div>
-            <div style={{ ...summaryCardStyle, borderLeft: '4px solid #dc2626', padding: '10px 14px' }}>
-              <span style={{ color: '#64748b', fontSize: '0.8rem', fontWeight: 600 }}>Remaining Balance</span>
-              <strong style={{ fontSize: '1.25rem', color: '#dc2626' }}>{currency(remainingBalance)}</strong>
-            </div>
-          </div>
-
-          {taxBreakdown.length > 0 && (
-            <div style={{ background: '#fff', padding: '10px 14px', borderRadius: '10px', border: '1px solid #e2e8f0' }}>
-              <div style={{ marginBottom: '6px', fontWeight: 700, fontSize: '0.85rem', color: '#334155' }}>Tax Breakdown</div>
-              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                {taxBreakdown.map((t) => (
-                  <div key={t._id} style={{ background: '#f8fafc', padding: '6px 10px', borderRadius: '6px', border: '1px solid #e2e8f0', fontSize: '0.8rem' }}>
-                    <span style={{ color: '#64748b' }}>{t.name} ({t.percentage}%): </span>
-                    <strong style={{ color: '#0f172a' }}>{currency(t.amount)}</strong>
-                  </div>
-                ))}
-                <div style={{ background: '#fff7ed', padding: '6px 10px', borderRadius: '6px', border: '1px solid #fde2bf', fontSize: '0.8rem' }}>
-                  <span style={{ color: '#975a16' }}>Total Taxes: </span>
-                  <strong style={{ color: '#975a16' }}>{currency(taxesTotal)}</strong>
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Right Column: Payment Method & Amount */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', background: '#f8fafc', padding: '14px', borderRadius: '12px', border: '1px solid #e2e8f0' }}>
-          <div>
-            <label style={{ display: 'block', marginBottom: '8px', fontSize: '0.85rem', fontWeight: 700, color: '#1e293b' }}>
-              Select Payment Method
-            </label>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(100px, 1fr))', gap: '8px' }}>
-              {availablePaymentMethods.map((method) => (
+      <div className="co-payment-stack">
+        <div className="co-field">
+          <span className="co-label">Payment method</span>
+          <div className="co-method-grid">
+            {checkoutPaymentMethods.map((method) => {
+              const Icon = METHOD_ICONS[method] || MoreHorizontal;
+              const isSelected = paymentMethod === method;
+              const isGateway = method === RAZORPAY_METHOD;
+              return (
                 <button
                   key={method}
                   type="button"
                   onClick={() => setPaymentMethod(method)}
-                  style={{
-                    padding: '8px 12px',
-                    borderRadius: '8px',
-                    border: '1.5px solid',
-                    fontSize: '0.85rem',
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                    transition: 'all 0.15s ease',
-                    gridColumn: method === 'Online (Razorpay)' ? '1 / -1' : undefined,
-                    background: paymentMethod === method ? '#2563eb' : (method === 'Online (Razorpay)' ? '#eef2ff' : '#ffffff'),
-                    color: paymentMethod === method ? '#ffffff' : (method === 'Online (Razorpay)' ? '#4338ca' : '#334155'),
-                    borderColor: paymentMethod === method ? '#2563eb' : (method === 'Online (Razorpay)' ? '#a5b4fc' : '#cbd5e1'),
-                  }}
+                  className={`co-method-btn${isSelected ? ' co-method-btn--active' : ''}${isGateway ? ' co-method-btn--gateway' : ''}`}
+                  aria-pressed={isSelected}
                 >
-                  {method}
+                  <Icon size={16} strokeWidth={1.5} />
+                  <span>{method}</span>
                 </button>
-              ))}
-            </div>
+              );
+            })}
           </div>
+        </div>
 
-          <label style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-            <span style={{ fontSize: '0.85rem', fontWeight: 700, color: '#1e293b' }}>Payment Amount</span>
+        <div className="co-field">
+          <label htmlFor="co-payment-amount" className="co-label">
+            Amount received
+          </label>
+          <div className="co-amount-wrap">
+            <span className="co-amount-prefix" aria-hidden="true">₹</span>
             <input
+              id="co-payment-amount"
               type="number"
               min="0"
+              max={Math.ceil(bookingTotal)}
               value={paymentAmount}
               onChange={(event) => setPaymentAmount(event.target.value)}
-              style={inputStyle}
+              placeholder="0"
+              className={`co-amount-input${!isPaymentValid && paymentAmount ? ' co-amount-input--error' : ''}`}
             />
-            {!isPaymentValid && paymentAmount && (
-              <small style={{ color: '#dc2626', fontSize: '0.78rem' }}>
-                Payment amount cannot exceed the outstanding balance.
-              </small>
-            )}
-          </label>
+            <button
+              type="button"
+              className="co-full-btn"
+              onClick={() => setPaymentAmount(String(Math.round(bookingTotal)))}
+            >
+              Pay full
+            </button>
+          </div>
+          {!isPaymentValid && paymentAmount && (
+            <span className="co-hint-error">Amount cannot exceed total due ({currency(bookingTotal)})</span>
+          )}
+          {isPaymentValid && remainingBalance === 0 && (
+            <span className="co-hint-ok">Clears the balance in full</span>
+          )}
         </div>
       </div>
     );
   };
 
   const content = (
-    <div style={{ padding: '16px 20px', maxWidth: '1100px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '14px' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <div>
-          <h2 style={{ margin: '0 0 2px', fontSize: '1.4rem', fontWeight: 700 }}>Checkout / Payment</h2>
+    <div className="co-page">
+      <header className="co-header">
+        <div className="co-header-left">
+          <h1 className="co-title">Checkout</h1>
+          {bookingRef && <span className="co-ref-badge">{bookingRef}</span>}
         </div>
         {isOpen && onClose ? (
-          <button type="button" onClick={onClose} style={backButtonStyle}>✕ Close</button>
+          <button type="button" onClick={onClose} className="co-back-btn">
+            <X size={16} strokeWidth={1.5} />
+            <span>Close</span>
+          </button>
         ) : (
-          <button type="button" onClick={() => navigate(-1)} style={backButtonStyle}>← Back</button>
+          <button type="button" onClick={() => navigate(-1)} className="co-back-btn">
+            <ArrowLeft size={16} strokeWidth={1.5} />
+            <span>Back</span>
+          </button>
         )}
-      </div>
+      </header>
 
-      <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+      <nav className="co-stepper" aria-label="Checkout steps">
         {steps.map((label, index) => {
           const stepNumber = index + 1;
           const isActive = stepNumber === activeStep;
           const isDone = stepNumber < activeStep;
           return (
-            <div key={label} style={{ ...stepPillStyle, background: isActive ? '#2563eb' : isDone ? '#dbeafe' : '#f8fafc', color: isActive || isDone ? '#fff' : '#334155' }}>
-              <strong>{stepNumber}</strong> {label}
-            </div>
+            <React.Fragment key={label}>
+              {index > 0 && <span className="co-step-divider" aria-hidden="true" />}
+              <button
+                type="button"
+                onClick={() => setActiveStep(stepNumber)}
+                disabled={loading || !booking}
+                className={`co-step${isActive ? ' co-step--active' : ''}${isDone ? ' co-step--done' : ''}`}
+                aria-current={isActive ? 'step' : undefined}
+              >
+                <span className="co-step-num">
+                  {isDone ? <Check size={14} strokeWidth={2} /> : stepNumber}
+                </span>
+                <span>{label}</span>
+              </button>
+            </React.Fragment>
           );
         })}
-      </div>
+      </nav>
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-        <div style={{ background: '#ffffff', borderRadius: '14px', padding: '16px', boxShadow: '0 4px 16px rgba(15, 23, 42, 0.05)', border: '1px solid #e2e8f0' }}>
-          {renderStepContent()}
+      <div className="co-layout">
+        <div className="co-main">
+          <section className="co-card">{renderStepContent()}</section>
+
+          <div className="co-actions">
+            <button
+              type="button"
+              onClick={() => setActiveStep((step) => Math.max(1, step - 1))}
+              disabled={activeStep === 1 || submitting}
+              className="co-btn co-btn--secondary"
+            >
+              <ChevronLeft size={16} strokeWidth={1.5} />
+              <span>Previous</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleAction}
+              disabled={loading || !booking || submitting || (activeStep === steps.length && !isPaymentValid)}
+              className="co-btn co-btn--primary"
+            >
+              {activeStep < steps.length ? (
+                <>
+                  <span>Continue</span>
+                  <ChevronRight size={16} strokeWidth={1.5} />
+                </>
+              ) : submitting ? (
+                <>
+                  <Loader2 size={16} strokeWidth={1.5} className="co-spin" />
+                  <span>Processing</span>
+                </>
+              ) : (
+                <span>{paymentMethod === RAZORPAY_METHOD ? 'Pay with Razorpay' : 'Complete payment'}</span>
+              )}
+            </button>
+          </div>
         </div>
 
-        <div style={{ display: 'flex', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap' }}>
-          <button type="button" onClick={() => setActiveStep((step) => Math.max(1, step - 1))} disabled={activeStep === 1} style={navButtonStyle}>
-            Previous
-          </button>
-          <button type="button" onClick={handleAction} disabled={submitting || (activeStep === steps.length && !isPaymentValid)} style={primaryButtonStyle}>
-            {activeStep < steps.length ? 'Next' : submitting ? 'Processing…' : 'Submit Payment'}
-          </button>
-        </div>
+        <aside className="co-folio" aria-label="Checkout folio">
+          <div className="co-folio-header">
+            <h2 className="co-folio-title">
+              <Receipt size={16} strokeWidth={1.5} />
+              <span>Summary</span>
+            </h2>
+            {!loading && booking && (
+              <span className="co-ref-badge">
+                {nights} {nights === 1 ? 'night' : 'nights'}
+              </span>
+            )}
+          </div>
+
+          <div className="co-folio-lines">
+            <div className="co-folio-row">
+              <span>Room charges</span>
+              <strong>{currency(roomCharges)}</strong>
+            </div>
+            {extrasTotal > 0 && (
+              <div className="co-folio-row">
+                <span>Extras and charges</span>
+                <strong>{currency(extrasTotal)}</strong>
+              </div>
+            )}
+            <div className="co-folio-row co-folio-row--muted">
+              <span>Subtotal</span>
+              <strong>{currency(taxableBase)}</strong>
+            </div>
+            {taxBreakdown.map((t) => (
+              <div key={t._id} className="co-folio-row co-folio-row--muted">
+                <span>
+                  {t.name} ({t.percentage}%)
+                </span>
+                <strong>{currency(t.amount)}</strong>
+              </div>
+            ))}
+          </div>
+
+          <hr className="co-folio-divider" />
+
+          <div className="co-folio-total">
+            <span>Total due</span>
+            <strong>{currency(bookingTotal)}</strong>
+          </div>
+
+          {paymentAmountValue > 0 && (
+            <div
+              className={`co-folio-balance${remainingBalance === 0 ? ' co-folio-balance--settled' : ' co-folio-balance--due'
+                }`}
+            >
+              <span>{remainingBalance === 0 ? 'Balance settled' : 'Remaining balance'}</span>
+              <strong>{currency(remainingBalance)}</strong>
+            </div>
+          )}
+        </aside>
       </div>
     </div>
   );
 
   if (isOpen) {
     return (
-      <div style={overlayStyle} onClick={onClose}>
-        <div style={modalStyle} onClick={(event) => event.stopPropagation()}>
+      <div className="co-overlay" onClick={onClose} role="dialog" aria-modal="true" aria-label="Checkout">
+        <div className="co-modal" onClick={(event) => event.stopPropagation()}>
           {content}
         </div>
       </div>
@@ -491,35 +720,5 @@ const PaymentPage = ({ isOpen = false, onClose, bookingId: bookingIdProp, onInvo
 
   return content;
 };
-
-const overlayStyle = {
-  position: 'fixed',
-  inset: 0,
-  background: 'rgba(15, 23, 42, 0.62)',
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  padding: '16px',
-  zIndex: 2000,
-};
-
-const modalStyle = {
-  width: 'min(1100px, 100%)',
-  maxHeight: '92vh',
-  overflowY: 'auto',
-  background: '#f8fafc',
-  borderRadius: '18px',
-  boxShadow: '0 20px 60px rgba(15, 23, 42, 0.2)',
-};
-
-const inputStyle = { padding: '8px 10px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '0.9rem', width: '100%' };
-const primaryButtonStyle = { padding: '9px 18px', border: 'none', borderRadius: '8px', background: '#2563eb', color: '#fff', cursor: 'pointer', fontWeight: 600, fontSize: '0.88rem' };
-const navButtonStyle = { padding: '9px 18px', border: '1px solid #cbd5e1', borderRadius: '8px', background: '#fff', cursor: 'pointer', fontWeight: 600, fontSize: '0.88rem' };
-const backButtonStyle = { padding: '6px 12px', border: 'none', borderRadius: '6px', background: '#e2e8f0', color: '#0f172a', cursor: 'pointer', fontWeight: 600, fontSize: '0.82rem' };
-const secondaryButtonStyle = { padding: '8px 12px', border: '1px dashed #2563eb', borderRadius: '8px', background: '#eff6ff', color: '#2563eb', cursor: 'pointer', fontWeight: 600, width: 'fit-content', fontSize: '0.82rem' };
-const extraCardStyle = { border: '1px solid #e2e8f0', borderRadius: '10px', padding: '10px 12px', background: '#f8fafc' };
-const removeButtonStyle = { padding: '4px 8px', border: 'none', borderRadius: '4px', background: '#fee2e2', color: '#b91c1c', cursor: 'pointer', fontSize: '0.78rem' };
-const summaryCardStyle = { padding: '10px 12px', borderRadius: '10px', background: '#f8fafc', border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: '2px' };
-const stepPillStyle = { padding: '6px 12px', borderRadius: '999px', fontSize: '0.82rem', fontWeight: 600 };
 
 export default PaymentPage;

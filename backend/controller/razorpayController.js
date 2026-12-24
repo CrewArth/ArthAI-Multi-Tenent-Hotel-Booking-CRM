@@ -1,7 +1,20 @@
 import { encrypt } from '../utils/encryption.js';
+import { isObjectId } from '../utils/isObjectId.js';
 import { connectMasterDb, getTenantDb } from '../config/dbManager.js';
 import tenantSchema from '../models/centralModels/Tenant.js';
 import { recordBookingPayment } from './paymentController.js';
+
+const findGuestHouseByAnyId = async (GuestHouse, id) => {
+  if (!GuestHouse || !id) return null;
+  const raw = String(id).trim();
+  if (!raw) return null;
+  return GuestHouse.findOne({
+    $or: [
+      { guestHouseId: raw },
+      ...(isObjectId(raw) ? [{ _id: raw }] : []),
+    ],
+  }).lean();
+};
 import {
   decryptRazorpayConfig,
   resolveRazorpayKeys,
@@ -247,7 +260,7 @@ export const createRazorpayOrder = async (req, res) => {
       }
     }
 
-    const guestHouse = await GuestHouse.findOne({ guestHouseId: booking.guestHouseId }).lean();
+    const guestHouse = await findGuestHouseByAnyId(GuestHouse, booking.guestHouseId);
     const { keyId, keySecret, source } = resolveRazorpayKeys({
       tenantRecord: req.tenantRecord,
       guestHouse,
@@ -330,7 +343,7 @@ export const verifyRazorpayPayment = async (req, res) => {
       return res.status(404).json({ message: 'Order transaction record not found.' });
     }
 
-    const guestHouse = await GuestHouse.findOne({ guestHouseId: existingTx.guestHouseId }).lean();
+    const guestHouse = await findGuestHouseByAnyId(GuestHouse, existingTx.guestHouseId);
     const { keyId, keySecret } = resolveRazorpayKeys({
       tenantRecord: req.tenantRecord,
       guestHouse,

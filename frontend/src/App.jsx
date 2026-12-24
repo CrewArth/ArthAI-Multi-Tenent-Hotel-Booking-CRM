@@ -44,6 +44,7 @@ const SuperAdminInventoryPage = lazyLoad(() => import('./features/inventory/Supe
 const HotelAdminInventoryPage = lazyLoad(() => import('./features/inventory/HotelAdminInventoryPage'));
 const KnowledgeBasePage = lazyLoad(() => import('./features/ai-chatbot/KnowledgeBasePage'));
 const RazorpaySettingsPage = lazyLoad(() => import('./features/payment-gateway/RazorpaySettingsPage'));
+const BookingItemsPage = lazyLoad(() => import('./features/booking-items/BookingItemsPage'));
 import ChatbotWidget from './features/ai-chatbot/ChatbotWidget';
 
 // Hotel Admin Dedicated Module Imports
@@ -143,6 +144,7 @@ function App() {
           <Route path="/admin/user-profiles" element={<UserProfileManagement />} />
           <Route path="/admin/reports" element={<Reports />} />
           <Route path="/admin/dynamic-pricing/:hotelId" element={<DynamicPricingPage />} />
+          <Route path="/admin/bookings/:bookingId/supplies" element={<BookingItemsPage />} />
 
           {/* Super Admin routes */}
           <Route path="/super-admin/users" element={<UsersList />} />
@@ -174,6 +176,7 @@ function App() {
         >
           <Route path="/hotel-admin/dashboard" element={<HotelAdminDashboard />} />
           <Route path="/hotel-admin/bookings" element={<HotelAdminBookings />} />
+          <Route path="/hotel-admin/bookings/:bookingId/supplies" element={<BookingItemsPage />} />
           <Route path="/hotel-admin/rooms" element={<AddRooms />} />
           <Route path="/hotel-admin/beds" element={<AddBeds />} />
           <Route path="/hotel-admin/invoices" element={<InvoiceList />} />

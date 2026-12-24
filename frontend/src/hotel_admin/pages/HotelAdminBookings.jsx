@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Search, Filter, RefreshCw } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Search, Filter, RefreshCw, PackagePlus } from 'lucide-react';
 import api from '../../utils/api';
 import { toast } from 'react-toastify';
 import { DataTable } from '../components/DataTable';
@@ -10,6 +11,7 @@ import '../styles/hotelAdminBookings.css';
 const LIMIT = 10;
 
 export const HotelAdminBookings = () => {
+  const navigate = useNavigate();
   const [bookings, setBookings] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -145,6 +147,19 @@ export const HotelAdminBookings = () => {
 
         return (
           <div className="ha-bookings-actions">
+            {!isCancelled && b.status !== 'checked-out' && !b.isCheckedOut && (
+              <button
+                type="button"
+                onClick={() => navigate(`/hotel-admin/bookings/${b._id}/supplies`)}
+                className="ha-btn ha-btn--secondary ha-btn--sm"
+                title="Add / View Room Supplies"
+                aria-label="Add or view room supplies"
+                style={{ padding: '5px 8px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+              >
+                <PackagePlus size={14} strokeWidth={1.75} />
+              </button>
+            )}
+
             {isCheckedIn && (
               <button
                 onClick={() => handleUpdateStatus(b._id, 'checked-out')}

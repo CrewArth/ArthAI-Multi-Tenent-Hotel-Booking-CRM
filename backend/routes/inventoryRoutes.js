@@ -14,6 +14,9 @@ import {
   listInventory,
   listItemRequests,
   updateInventoryConfiguration,
+  listBookingAvailableItems,
+  listBookingIssuedItems,
+  issueItemsToBooking,
 } from '../controller/inventoryController.js';
 
 const router = express.Router();
@@ -35,5 +38,10 @@ router.post('/hotel/config', authorize('HOTEL_ADMIN'), getInventoryConfiguration
 router.post('/hotel/available-items', authorize('HOTEL_ADMIN'), listAvailableItems);
 router.post('/hotel/requests', authorize('HOTEL_ADMIN'), createItemRequest);
 router.post('/hotel/direct-issue', authorize('HOTEL_ADMIN'), directIssueItems);
+
+// Booking mid-stay supplies (deducted from hotel inventory & linked to bookingId)
+router.post('/booking/available-items', authorize('ADMIN', 'HOTEL_ADMIN', 'SUPER_ADMIN'), listBookingAvailableItems);
+router.post('/booking/items/list', authorize('ADMIN', 'HOTEL_ADMIN', 'SUPER_ADMIN'), listBookingIssuedItems);
+router.post('/booking/items/issue', authorize('ADMIN', 'HOTEL_ADMIN', 'SUPER_ADMIN'), issueItemsToBooking);
 
 export default router;

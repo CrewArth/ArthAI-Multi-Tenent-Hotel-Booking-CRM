@@ -20,7 +20,8 @@ import {
   X as XIcon, 
   QrCode, 
   Eye,
-  Hash
+  Hash,
+  PackagePlus
 } from "lucide-react";
 import DynamicTable, { StatusBadge, ActionButton, AvatarCell } from "../../components/DynamicTable";
 
@@ -287,6 +288,17 @@ const Bookings = () => {
                   navigate(`${getRoleBasePath(normalizedRole)}/book-room`, { state: { bookingId: b._id } });
                 }}
                 title={b.isCheckedOut ? "Cannot edit a checked-out booking" : b.status === "cancelled" ? "Cannot edit a cancelled booking" : "Edit booking"}
+              />
+              <ActionButton
+                icon={<PackagePlus size={13} />}
+                label="Supplies"
+                variant="toggle"
+                disabled={isEditDisabled}
+                onClick={() => {
+                  if (isEditDisabled) return;
+                  navigate(`/admin/bookings/${b._id}/supplies`);
+                }}
+                title={b.isCheckedOut ? "Cannot add supplies to a checked-out booking" : b.status === "cancelled" ? "Cannot add supplies to a cancelled booking" : "Add / view room supplies"}
               />
               <ActionButton
                 icon={<QrCode size={13} />}

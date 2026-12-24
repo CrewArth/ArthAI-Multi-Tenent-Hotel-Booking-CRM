@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
+import { PackagePlus } from "lucide-react";
 import api from "../../utils/api";
 import { getCurrentMonthDateRange } from "../utils/dateUtils";
 import CaptureSessionModal from "../components/CaptureSessionModal";
@@ -250,6 +251,20 @@ const GuestHouseBookings = () => {
                     <td>{formatDate(b.createdAt)}</td>
                     <td>
                       <div className="actions-cell">
+                        <button
+                          type="button"
+                          className="btn-action view"
+                          aria-label="Add or view room supplies"
+                          disabled={isEditDisabled}
+                          onClick={() => {
+                            if (isEditDisabled) return;
+                            navigate(`/admin/bookings/${b._id}/supplies`);
+                          }}
+                          title={b.isCheckedOut ? "Cannot add supplies to a checked-out booking" : b.status === "cancelled" ? "Cannot add supplies to a cancelled booking" : "Add / view room supplies"}
+                          style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", padding: "6px 8px" }}
+                        >
+                          <PackagePlus size={14} strokeWidth={1.75} />
+                        </button>
                         <button
                           className="btn-action edit"
                           aria-label="Edit booking"

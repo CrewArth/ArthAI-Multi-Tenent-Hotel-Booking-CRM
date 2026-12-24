@@ -1,4 +1,4 @@
-import mongoose from 'mongoose';
+﻿import mongoose from 'mongoose';
 import { isObjectId } from '../utils/isObjectId.js';
 
 const PAGE_SIZE = 10;
@@ -440,6 +440,177 @@ export const directIssueItems = async (req, res) => {
     if (error.message === 'INSUFFICIENT_STOCK') return res.status(400).json({ message: 'One or more issued quantities exceed available stock.' });
     console.error('Error directly issuing inventory:', error);
     return res.status(500).json({ message: 'Failed to issue inventory.' });
+  } finally {
+    await session.endSession();
+  }
+};
+
+const getBookingForSupply = async (req, bookingId) => {
+  const { Booking } = req.tenantModels;
+  if (!bookingId || !isObjectId(String(bookingId))) return null;
+  const booking = await Booking.findById(bookingId)
+    .populate('guestHouseId', 'guestHouseId guestHouseName')
+    .populate('userId', 'firstName lastName phone email')
+    .populate('roomIds', 'roomNumber roomType')
+    .populate('bedId', 'bedNumber bedType')
+    .lean();
+  if (!booking) return null;
+
+  // Enforce property scoping for HOTEL_ADMIN / ADMIN
+  if (req.user?.role === 'HOTEL_ADMIN' || req.user?.role === 'ADMIN') {
+    const hotel = await getHotelForUser(req);
+    const bookingGhId = booking.guestHouseId?._id || booking.guestHouseId;
+    if (hotel && String(hotel._id) !== String(bookingGhId)) {
+      return { forbidden: true };
+    }
+  }
+  return { booking };
+};
+
+export const listBookingAvailableItems = async (req, res) => {
+  try {
+    const { Inventory, Item } = req.tenantModels;
+    const { bookingId } = req.body || {};
+    const result = await getBookingForSupply(req, bookingId);
+    if (!result) return res.status(404).json({ message: 'Booking not found.' });
+    if (result.forbidden) return res.status(403).json({ message: 'You do not have access to this booking.' });
+
+    const guestHouseId = result.booking.guestHouseId?._id || result.booking.guestHouseId;
+    const query = { guestHouseId, quantity: { $gt: 0 } };
+    await addItemSearch(query, Item, req.body?.search);
+
+    const inventory = await Inventory.find(query)
+      .select('-costPrice')
+      .populate('itemId', 'name itemCode description unit isChargeable isActive')
+      .sort({ updatedAt: -1 })
+      .lean();
+
+    const items = inventory
+      .filter((entry) => entry.itemId && entry.itemId.isActive !== false)
+      .map((entry) => ({
+        inventoryId: entry._id,
+        itemId: entry.itemId._id,
+        name: entry.itemId.name,
+        itemCode: entry.itemId.itemCode || '',
+        unit: entry.itemId.unit || 'piece',
+        isChargeable: entry.itemId.isChargeable !== false,
+        availableQuantity: entry.quantity,
+        price: chargeablePrice(entry.itemId, entry.price),
+      }));
+
+    return res.json({ booking: result.booking, items });
+  } catch (error) {
+    console.error('Error loading booking available items:', error);
+    return res.status(500).json({ message: 'Failed to load inventory items.' });
+  }
+};
+
+export const listBookingIssuedItems = async (req, res) => {
+  try {
+    const { ItemIssue } = req.tenantModels;
+    const { bookingId, unbilledOnly = false } = req.body || {};
+    const page = getPage(req.body?.page);
+    const limit = Math.min(100, Math.max(1, Number.parseInt(req.body?.limit, 10) || PAGE_SIZE));
+
+    const result = await getBookingForSupply(req, bookingId);
+    if (!result) return res.status(404).json({ message: 'Booking not found.' });
+    if (result.forbidden) return res.status(403).json({ message: 'You do not have access to this booking.' });
+
+    const filter = { bookingId: result.booking._id, type: 'BOOKING_ISSUE' };
+    if (unbilledOnly) filter.billingStatus = 'UNBILLED';
+
+    const [totalCount, issues, unbilledAgg] = await Promise.all([
+      ItemIssue.countDocuments(filter),
+      ItemIssue.find(filter)
+        .populate('items.itemId', 'name itemCode unit isChargeable')
+        .populate('issuedBy', 'firstName lastName email')
+        .sort({ createdAt: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .lean(),
+      ItemIssue.find({ bookingId: result.booking._id, type: 'BOOKING_ISSUE', billingStatus: 'UNBILLED' }).lean(),
+    ]);
+
+    const unbilledTotal = unbilledAgg.reduce(
+      (sum, issue) => sum + (issue.items || []).reduce((s, it) => s + Number(it.quantity || 0) * Number(it.price || 0), 0),
+      0
+    );
+
+    return res.json({
+      issues,
+      unbilledTotal,
+      currentPage: page,
+      totalPages: Math.max(1, Math.ceil(totalCount / limit)),
+      totalCount,
+      limit,
+    });
+  } catch (error) {
+    console.error('Error listing booking issued items:', error);
+    return res.status(500).json({ message: 'Failed to load issued items.' });
+  }
+};
+
+export const issueItemsToBooking = async (req, res) => {
+  const session = await req.tenantDb.startSession();
+  try {
+    const { Inventory, Item, ItemIssue } = req.tenantModels;
+    const { bookingId } = req.body || {};
+    const items = normalizeItems(req.body?.items);
+    if (!items) return res.status(400).json({ message: 'Select at least one item with a valid quantity.' });
+
+    const result = await getBookingForSupply(req, bookingId);
+    if (!result) return res.status(404).json({ message: 'Booking not found.' });
+    if (result.forbidden) return res.status(403).json({ message: 'You do not have access to this booking.' });
+
+    const booking = result.booking;
+    if (booking.isCheckedOut || ['cancelled', 'rejected', 'checked-out'].includes(booking.status)) {
+      return res.status(400).json({ message: 'Cannot assign items to a closed or cancelled booking.' });
+    }
+
+    const guestHouseId = booking.guestHouseId?._id || booking.guestHouseId;
+    const issuedItems = [];
+    let createdIssue = null;
+
+    await session.withTransaction(async () => {
+      for (const item of items) {
+        const definition = await Item.findById(item.itemId).select('isChargeable').session(session).lean();
+        if (!definition) throw new Error('ITEM_NOT_FOUND');
+
+        const hotelInventory = await Inventory.findOneAndUpdate(
+          { itemId: item.itemId, guestHouseId, quantity: { $gte: item.quantity } },
+          { $inc: { quantity: -item.quantity }, $set: { updatedBy: req.user._id } },
+          { new: true, session }
+        );
+        if (!hotelInventory) throw new Error('INSUFFICIENT_STOCK');
+
+        issuedItems.push({
+          itemId: item.itemId,
+          quantity: item.quantity,
+          price: chargeablePrice(definition, hotelInventory.price),
+        });
+      }
+
+      const docs = await ItemIssue.create([{
+        guestHouseId,
+        bookingId: booking._id,
+        items: issuedItems,
+        type: 'BOOKING_ISSUE',
+        billingStatus: 'UNBILLED',
+        note: String(req.body?.note || '').trim(),
+        issuedBy: req.user._id,
+      }], { session });
+      createdIssue = docs[0];
+    });
+
+    return res.status(201).json({
+      message: 'Supplies issued to booking and deducted from inventory.',
+      issue: createdIssue,
+    });
+  } catch (error) {
+    if (error.message === 'ITEM_NOT_FOUND') return res.status(404).json({ message: 'Selected inventory item was not found.' });
+    if (error.message === 'INSUFFICIENT_STOCK') return res.status(400).json({ message: 'Requested quantity exceeds available hotel stock.' });
+    console.error('Error issuing items to booking:', error);
+    return res.status(500).json({ message: 'Failed to assign supplies to booking.' });
   } finally {
     await session.endSession();
   }

@@ -114,6 +114,15 @@ export const recordBookingPayment = async ({
 
     payment.invoiceId = invoiceDoc._id;
     await payment.save();
+
+    // Mark any mid-stay inventory supplies for this booking as BILLED on this invoice
+    const ItemIssue = tenantModels.ItemIssue;
+    if (ItemIssue && !isOutstanding) {
+      await ItemIssue.updateMany(
+        { bookingId, type: 'BOOKING_ISSUE', billingStatus: 'UNBILLED' },
+        { $set: { billingStatus: 'BILLED', invoiceId: invoiceDoc._id } }
+      );
+    }
   } catch (invErr) {
     console.error('Failed to create/update invoice document:', invErr);
   }
