@@ -49,7 +49,7 @@ services:
     build:
       context: ./sa_frontend
       args:
-        VITE_SA_API_BASE_URL: https://sa-api.neuvera.online
+        VITE_SA_API_BASE_URL: https://sa-api.neuvera.online/api/v1
     container_name: gh_sa_frontend
     restart: unless-stopped
     expose:
