@@ -2,3 +2,5 @@ graphify-out/*
 .agents/*
 documentations/
 startServer.bat
+env/
+certbot/
