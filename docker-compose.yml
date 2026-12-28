@@ -22,7 +22,9 @@ services:
       - gh_net
 
   sa_backend:
-    build: ./sa_backend
+    build:
+      context: .
+      dockerfile: sa_backend/Dockerfile
     container_name: gh_sa_backend
     restart: unless-stopped
     env_file: ./env/sa_backend.env
