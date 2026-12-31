@@ -11,10 +11,6 @@ import {
 } from 'lucide-react';
 import './DynamicTable.css';
 
-/**
- * StatusBadge Component
- * Renders the modern dot pill from the reference design.
- */
 export const StatusBadge = ({ status, label }) => {
   const normStatus = String(status || '').trim().toLowerCase();
   const displayLabel = label || (normStatus ? normStatus.charAt(0).toUpperCase() + normStatus.slice(1) : 'Unknown');
@@ -27,10 +23,6 @@ export const StatusBadge = ({ status, label }) => {
   );
 };
 
-/**
- * ActionButton Component
- * Matches the outline action buttons from the reference design (e.g. Edit, Delete).
- */
 export const ActionButton = ({ 
   icon, 
   label, 

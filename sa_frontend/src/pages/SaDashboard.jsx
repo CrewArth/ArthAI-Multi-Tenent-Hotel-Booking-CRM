@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { ProvisionTenantModal } from '../components/ProvisionTenantModal';
 import { CredentialsModal } from '../components/CredentialsModal';
+import { Dropdown } from '../components/Dropdown';
 
 export const SaDashboard = () => {
   const navigate = useNavigate();
@@ -371,31 +372,21 @@ export const SaDashboard = () => {
                         </td>
 
                         <td style={{ padding: '16px' }}>
-                          <select
+                          <Dropdown
+                            size="sm"
+                            fullWidth={false}
+                            uppercase
+                            textColor={t.plan === 'enterprise' ? '#7c3aed' : t.plan === 'pro' ? '#0284c7' : '#475569'}
                             value={t.plan}
-                            onChange={(e) => handlePlanSelectChange(t, e.target.value)}
-                            style={{
-                              padding: '6px 12px',
-                              borderRadius: '6px',
-                              background: '#ffffff',
-                              color: t.plan === 'enterprise' ? '#7c3aed' : t.plan === 'pro' ? '#0284c7' : '#475569',
-                              border: '1px solid #cbd5e1',
-                              fontSize: '12px',
-                              fontWeight: '700',
-                              textTransform: 'uppercase',
-                              outline: 'none',
-                              cursor: 'pointer',
-                            }}
-                          >
-                            {!packages.some((pkg) => pkg.slug === t.plan) && (
-                              <option value={t.plan}>{String(t.plan || '').toUpperCase()}</option>
-                            )}
-                            {packages.map((pkg) => (
-                              <option key={pkg._id || pkg.slug} value={pkg.slug}>
-                                {pkg.planName}
-                              </option>
-                            ))}
-                          </select>
+                            onChange={(val) => handlePlanSelectChange(t, val)}
+                            ariaLabel={`Change plan for ${t.name}`}
+                            options={[
+                              ...(!packages.some((pkg) => pkg.slug === t.plan)
+                                ? [{ value: t.plan, label: String(t.plan || '').toUpperCase() }]
+                                : []),
+                              ...packages.map((pkg) => ({ value: pkg.slug, label: pkg.planName })),
+                            ]}
+                          />
                         </td>
 
                         <td style={{ padding: '16px' }}>
@@ -486,16 +477,15 @@ export const SaDashboard = () => {
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                   <span>Rows per page:</span>
-                  <select
+                  <Dropdown
+                    size="sm"
+                    fullWidth={false}
+                    placement="top"
+                    ariaLabel="Rows per page"
                     value={itemsPerPage}
-                    onChange={(e) => setItemsPerPage(Number(e.target.value))}
-                    style={{ padding: '4px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12px', outline: 'none', background: '#ffffff' }}
-                  >
-                    <option value={5}>5</option>
-                    <option value={10}>10</option>
-                    <option value={25}>25</option>
-                    <option value={50}>50</option>
-                  </select>
+                    onChange={(val) => setItemsPerPage(Number(val))}
+                    options={[5, 10, 25, 50].map((n) => ({ value: n, label: String(n) }))}
+                  />
                 </div>
               </div>
 

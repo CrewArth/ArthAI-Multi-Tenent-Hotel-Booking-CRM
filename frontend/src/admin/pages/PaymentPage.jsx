@@ -22,6 +22,7 @@ import {
 import api from '../../utils/api';
 import { PAYMENT_METHODS, DEFAULT_PAYMENT_METHOD } from '../../common/paymentMethods.js';
 import { startRazorpayCheckout } from '../../features/payment-gateway/loadRazorpay.js';
+import { printInvoice } from '../utils/printInvoice';
 import '../../features/checkout/checkout.css';
 
 const RAZORPAY_METHOD = 'Online (Razorpay)';
@@ -285,30 +286,13 @@ const PaymentPage = ({ isOpen = false, onClose, bookingId: bookingIdProp, onInvo
         }
       }
 
-      const compressedLogo = await compressLogo(logoUrl);
-      const response = await api.post(
-        '/api/reports/invoice/generate',
-        { invoice, logoUrl: compressedLogo },
-        { responseType: 'blob' }
-      );
-
-      if (response.data?.type === 'application/json') {
-        const text = await response.data.text();
-        const json = JSON.parse(text);
-        throw new Error(json.error || 'Could not generate invoice PDF');
+      const printed = printInvoice(booking, invoice);
+      if (printed) {
+        toast.success('Invoice generated — print dialog opened');
+      } else {
+        toast.warn('Invoice saved. Please allow popups to open the print preview.');
       }
 
-      const blob = new Blob([response.data], { type: 'application/pdf' });
-      const url = window.URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.setAttribute('download', `${invoice.id}.pdf`);
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.URL.revokeObjectURL(url);
-
-      toast.success('Invoice PDF generated and downloaded');
       if (onInvoiceGenerated) {
         onInvoiceGenerated(invoice);
       } else if (!isOpen) {

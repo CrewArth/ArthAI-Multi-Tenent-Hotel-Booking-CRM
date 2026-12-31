@@ -69,6 +69,7 @@ export default function TodayBookings() {
   // Cancel confirmation modal state
   const [cancelTarget, setCancelTarget] = useState(null); // booking to cancel
   const [cancelling, setCancelling] = useState(false);
+  const [updatingStatusId, setUpdatingStatusId] = useState(null);
 
   // If the admin has an assigned guest house, scope all queries to it
   const assignedGuestHouse = useSelector((state) => state.auth.user?.assignedGuestHouseId);
@@ -126,6 +127,29 @@ export default function TodayBookings() {
   const goToPage = (page) => {
     if (page < 1 || page > totalPages) return;
     setCurrentPage(page);
+  };
+
+  const handleStatusChange = async (booking, nextStatus) => {
+    if (!booking?._id || nextStatus === booking.status) return;
+    if (nextStatus === 'cancelled') {
+      setCancelTarget(booking);
+      return;
+    }
+
+    try {
+      setUpdatingStatusId(booking._id);
+      await api.patch(`/api/bookings/${booking._id}/status`, { status: nextStatus });
+      setBookings((prev) =>
+        prev.map((b) => b._id === booking._id ? { ...b, status: nextStatus } : b)
+      );
+      toast.success(`Booking status updated to ${nextStatus}`);
+      window.dispatchEvent(new CustomEvent('bookingStatusChanged'));
+    } catch (err) {
+      console.error('Error updating booking status:', err);
+      toast.error(err.response?.data?.message || 'Unable to update booking status.');
+    } finally {
+      setUpdatingStatusId(null);
+    }
   };
 
   const handleCancelConfirm = async () => {
@@ -252,7 +276,22 @@ export default function TodayBookings() {
                         {Array.isArray(booking.roomIds) && booking.roomIds.length ? booking.roomIds.map(r => r?.roomNumber ? `Room ${r.roomNumber}` : '').filter(Boolean).join(', ') || '—' : '—'}
                         {booking.bedId?.bedNumber ? ` / Bed ${booking.bedId.bedNumber}` : ''}
                       </td>
-                      <td><span className={`today-bookings-status ${booking.status}`}>{booking.status}</span></td>
+                      <td>
+                        <select
+                          aria-label={`Booking status for ${`${booking.userId?.firstName || ''} ${booking.userId?.lastName || ''}`.trim() || 'guest'}`}
+                          className={`today-bookings-status today-bookings-status-select ${booking.status || 'pending'}`}
+                          value={booking.status || 'pending'}
+                          disabled={updatingStatusId === booking._id || booking.isCheckedOut}
+                          onChange={(e) => handleStatusChange(booking, e.target.value)}
+                        >
+                          {!['pending', 'approved', 'cancelled'].includes(booking.status) && booking.status && (
+                            <option value={booking.status}>{booking.status}</option>
+                          )}
+                          <option value="pending">Pending</option>
+                          <option value="approved">Approved</option>
+                          <option value="cancelled">Cancelled</option>
+                        </select>
+                      </td>
                       <td>
                         <button
                           type="button"

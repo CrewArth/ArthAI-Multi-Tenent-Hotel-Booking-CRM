@@ -9,6 +9,7 @@ import 'react-phone-number-input/style.css';
 import { saPackageApi, saTenantApi } from '../api/saApi';
 import { CredentialsModal } from '../components/CredentialsModal';
 import { FileUploadZone } from '../components/FileUploadZone';
+import { Dropdown } from '../components/Dropdown';
 
 export const ProvisionHotelPage = () => {
   const navigate = useNavigate();
@@ -408,7 +409,7 @@ export const ProvisionHotelPage = () => {
 
                 <div>
                   <label style={{ fontSize: '13px', fontWeight: '600', color: '#334155', display: 'block', marginBottom: '6px' }}>
-                    Legal Document Number (Aadhaar / Govt ID) <span style={{ color: '#dc2626' }}>*</span>
+                    Legal Document Number<span style={{ color: '#dc2626' }}>*</span>
                   </label>
                   <input
                     type="text"
@@ -444,7 +445,7 @@ export const ProvisionHotelPage = () => {
 
                 <div>
                   <label style={{ fontSize: '13px', fontWeight: '600', color: '#334155', display: 'block', marginBottom: '6px' }}>
-                    Phone Number 2 (Secondary / Alternate)
+                    Phone Number 2 (Secondary)
                   </label>
                   <PhoneInput
                     international
@@ -461,11 +462,11 @@ export const ProvisionHotelPage = () => {
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
                 <div>
                   <label style={{ fontSize: '13px', fontWeight: '600', color: '#334155', display: 'block', marginBottom: '6px' }}>
-                    Email 1 (Primary Contact) <span style={{ color: '#dc2626' }}>*</span>
+                    Email 1 (Primary) <span style={{ color: '#dc2626' }}>*</span>
                   </label>
                   <input
                     type="email"
-                    placeholder="owner@hotel.com"
+                    placeholder=""
                     value={formData.personalDetails.email1}
                     onChange={(e) => updatePersonalDetails('email1', e.target.value)}
                     style={{
@@ -479,11 +480,11 @@ export const ProvisionHotelPage = () => {
 
                 <div>
                   <label style={{ fontSize: '13px', fontWeight: '600', color: '#334155', display: 'block', marginBottom: '6px' }}>
-                    Email 2 (Billing / Secondary)
+                    Email 2 (Secondary)
                   </label>
                   <input
                     type="email"
-                    placeholder="billing@hotel.com (optional)"
+                    placeholder=""
                     value={formData.personalDetails.email2}
                     onChange={(e) => updatePersonalDetails('email2', e.target.value)}
                     style={{
@@ -547,7 +548,7 @@ export const ProvisionHotelPage = () => {
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
                 <div>
                   <FileUploadZone
-                    label="Owner Signature Photo / Scan"
+                    label="Signature Photo / Scan"
                     required={false}
                     accept="image/*"
                     value={formData.personalDetails.signature}
@@ -558,7 +559,7 @@ export const ProvisionHotelPage = () => {
 
                 <div>
                   <FileUploadZone
-                    label="Government ID Proof (Aadhaar / Passport / Voter ID)"
+                    label="Government ID Proof"
                     required={true}
                     accept="image/*,application/pdf"
                     value={formData.personalDetails.govtIdProof}
@@ -604,7 +605,7 @@ export const ProvisionHotelPage = () => {
 
                 <div>
                   <label style={{ fontSize: '13px', fontWeight: '600', color: '#334155', display: 'block', marginBottom: '6px' }}>
-                    Hotel / Property Display Name <span style={{ color: '#dc2626' }}>*</span>
+                    SA Display Name <span style={{ color: '#dc2626' }}>*</span>
                   </label>
                   <input
                     type="text"
@@ -648,19 +649,17 @@ export const ProvisionHotelPage = () => {
                   <label style={{ fontSize: '13px', fontWeight: '600', color: '#334155', display: 'block', marginBottom: '6px' }}>
                     Property Type <span style={{ color: '#dc2626' }}>*</span>
                   </label>
-                  <select
+                  <Dropdown
                     value={formData.hotelDetails.propertyType}
-                    onChange={(e) => updateHotelDetails('propertyType', e.target.value)}
-                    style={{
-                      width: '100%', padding: '10px 14px', borderRadius: '8px',
-                      border: '1px solid #cbd5e1', fontSize: '14px', outline: 'none', background: '#ffffff'
-                    }}
-                  >
-                    <option value="Guest House">Guest House</option>
-                    <option value="Hotel">Hotel</option>
-                    <option value="Palace">Palace</option>
-                    <option value="Stay House">Stay House</option>
-                  </select>
+                    onChange={(val) => updateHotelDetails('propertyType', val)}
+                    error={Boolean(validationErrors.propertyType)}
+                    options={[
+                      { value: 'Guest House', label: 'Guest House' },
+                      { value: 'Hotel', label: 'Hotel' },
+                      { value: 'Palace', label: 'Palace' },
+                      { value: 'Stay House', label: 'Stay House' },
+                    ]}
+                  />
                 </div>
               </div>
 
@@ -670,25 +669,16 @@ export const ProvisionHotelPage = () => {
                   <label style={{ fontSize: '13px', fontWeight: '600', color: '#334155', display: 'block', marginBottom: '6px' }}>
                     Subscription Plan
                   </label>
-                  <select
+                  <Dropdown
                     value={formData.hotelDetails.plan}
-                    onChange={(e) => updateHotelDetails('plan', e.target.value)}
-                    style={{
-                      width: '100%', padding: '10px 14px', borderRadius: '8px',
-                      border: '1px solid #cbd5e1', fontSize: '14px', outline: 'none', background: '#ffffff'
-                    }}
-                  >
-                    {!packages.some((pkg) => pkg.slug === formData.hotelDetails.plan) && (
-                      <option value={formData.hotelDetails.plan}>
-                        {formData.hotelDetails.plan}
-                      </option>
-                    )}
-                    {packages.map((pkg) => (
-                      <option key={pkg._id || pkg.slug} value={pkg.slug}>
-                        {pkg.planName}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(val) => updateHotelDetails('plan', val)}
+                    options={[
+                      ...(!packages.some((pkg) => pkg.slug === formData.hotelDetails.plan)
+                        ? [{ value: formData.hotelDetails.plan, label: formData.hotelDetails.plan }]
+                        : []),
+                      ...packages.map((pkg) => ({ value: pkg.slug, label: pkg.planName })),
+                    ]}
+                  />
                 </div>
 
                 <div>
@@ -708,23 +698,6 @@ export const ProvisionHotelPage = () => {
                     Leave blank for lifetime access. Once expired, login will be restricted.
                   </span>
                 </div>
-              </div>
-
-              <div>
-                <label style={{
-                  display: 'flex', alignItems: 'center', gap: '10px', padding: '12px 14px',
-                  border: '1px solid #cbd5e1', borderRadius: '8px', background: '#f8fafc', cursor: 'pointer'
-                }}>
-                  <input
-                    type="checkbox"
-                    checked={Boolean(formData.hotelDetails.ai_chatbot_enabled)}
-                    onChange={(e) => updateHotelDetails('ai_chatbot_enabled', e.target.checked)}
-                    style={{ width: '16px', height: '16px', accentColor: '#2563eb' }}
-                  />
-                  <span style={{ fontSize: '14px', fontWeight: '700', color: '#0f172a' }}>
-                    Enable AI Chatbot & Knowledge Base
-                  </span>
-                </label>
               </div>
 
               <div>

@@ -5,14 +5,13 @@ import { yupResolver } from "@hookform/resolvers/yup";
 import * as yup from "yup";
 import { useDispatch, useSelector } from "react-redux";
 import { toast } from "react-toastify";
-import { Eye, EyeOff, Lock, Mail } from "lucide-react";
+import { Eye, EyeOff, Loader2, Lock, Mail } from "lucide-react";
 import "../styles/login.css";
 import loginIllustration from "../../assets/login-illustration.webp";
 import api from "../../utils/api";
 import { getAuthenticatedRedirectPath, getRedirectPathForRole } from "../../utils/auth";
 import { setCredentials } from "../../redux/authSlice";
 import { updateSiteSettings } from "../../redux/siteSettingsSlice";
-import Loader from "../../components/Loader";
 
 const loginSchema = yup
   .object({
@@ -112,9 +111,7 @@ export default function LoginPage() {
   };
 
   return (
-    <>
-      {isSubmitting && <Loader overlay />}
-      <main className="login-container">
+    <main className="login-container">
         <section
           className="login-card-landscape"
           aria-labelledby="login-page-title"
@@ -222,8 +219,16 @@ export default function LoginPage() {
                 type="submit"
                 className="login-button"
                 disabled={!isValid || isSubmitting}
+                aria-busy={isSubmitting}
               >
-                {isSubmitting ? "Signing In..." : "Sign In"}
+                {isSubmitting ? (
+                  <>
+                    <Loader2 className="login-button-spinner" size={18} aria-hidden="true" />
+                    <span>Signing In...</span>
+                  </>
+                ) : (
+                  "Sign In"
+                )}
               </button>
             </form>
 
@@ -248,6 +253,5 @@ export default function LoginPage() {
           </div>
         </section>
       </main>
-    </>
   );
 }

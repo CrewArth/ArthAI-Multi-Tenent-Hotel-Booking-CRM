@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { X, Building, User, Mail, Phone, Layers, Server } from 'lucide-react';
 import { saTenantApi } from '../api/saApi';
+import { Dropdown } from './Dropdown';
 
 export const ProvisionTenantModal = ({ onClose, onSuccess }) => {
   const [formData, setFormData] = useState({
@@ -165,19 +166,17 @@ export const ProvisionTenantModal = ({ onClose, onSuccess }) => {
 
             <div>
               <label style={{ fontSize: '12px', color: '#475569', fontWeight: '600', marginBottom: '4px', display: 'block' }}>Subscription Plan</label>
-              <div style={{ position: 'relative' }}>
-                <Layers size={16} color="#64748b" style={{ position: 'absolute', left: '12px', top: '11px' }} />
-                <select
-                  name="plan"
-                  value={formData.plan}
-                  onChange={handleChange}
-                  style={{ width: '100%', padding: '9px 12px 9px 36px', background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: '6px', color: '#0f172a', fontSize: '14px' }}
-                >
-                  <option value="basic">Basic</option>
-                  <option value="pro">Pro</option>
-                  <option value="enterprise">Enterprise</option>
-                </select>
-              </div>
+              <Dropdown
+                name="plan"
+                icon={Layers}
+                value={formData.plan}
+                onChange={(val) => setFormData((prev) => ({ ...prev, plan: val }))}
+                options={[
+                  { value: 'basic', label: 'Basic' },
+                  { value: 'pro', label: 'Pro' },
+                  { value: 'enterprise', label: 'Enterprise' },
+                ]}
+              />
             </div>
           </div>
 

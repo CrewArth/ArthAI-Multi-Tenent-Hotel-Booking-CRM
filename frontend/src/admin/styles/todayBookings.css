@@ -150,33 +150,104 @@
   text-transform: capitalize;
 }
 
+.today-bookings-status-select {
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  display: inline-block;
+  min-width: 108px;
+  padding: 5px 28px 5px 11px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.2;
+  text-transform: capitalize;
+  cursor: pointer;
+  outline: none;
+  background-repeat: no-repeat;
+  background-position: right 9px center;
+  background-size: 13px 13px;
+  transition: box-shadow 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+}
+
+.today-bookings-status-select.pending {
+  border-color: #fed7aa;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23c2410c' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+}
+
+.today-bookings-status-select.approved,
+.today-bookings-status-select.confirmed {
+  border-color: #a7f3d0;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23047857' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+}
+
+.today-bookings-status-select.rejected,
+.today-bookings-status-select.cancelled,
+.today-bookings-status-select.canceled {
+  border-color: #fecaca;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23b91c1c' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+}
+
+.today-bookings-status-select.checked-in,
+.today-bookings-status-select.checked_in {
+  border-color: #bfdbfe;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%231d4ed8' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+}
+
+.today-bookings-status-select.checked-out,
+.today-bookings-status-select.checked_out {
+  border-color: #cbd5e1;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23475569' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+}
+
+.today-bookings-status-select:hover:not(:disabled) {
+  filter: brightness(0.97);
+}
+
+.today-bookings-status-select:focus-visible {
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.16);
+}
+
+.today-bookings-status-select:disabled {
+  cursor: not-allowed;
+  opacity: 0.72;
+}
+
+.today-bookings-status-select option {
+  background: #ffffff;
+  color: #0f172a;
+  font-weight: 600;
+  text-transform: capitalize;
+}
+
 .today-bookings-status.pending {
-  background: #fff7ed;
+  background-color: #fff7ed;
   color: #c2410c;
 }
 
 .today-bookings-status.approved,
 .today-bookings-status.confirmed {
-  background: #ecfdf5;
+  background-color: #ecfdf5;
   color: #047857;
 }
 
 .today-bookings-status.rejected,
 .today-bookings-status.cancelled,
 .today-bookings-status.canceled {
-  background: #fef2f2;
+  background-color: #fef2f2;
   color: #b91c1c;
 }
 
 .today-bookings-status.checked-in,
 .today-bookings-status.checked_in {
-  background: #eff6ff;
+  background-color: #eff6ff;
   color: #1d4ed8;
 }
 
 .today-bookings-status.checked-out,
 .today-bookings-status.checked_out {
-  background: #f1f5f9;
+  background-color: #f1f5f9;
   color: #475569;
 }
 

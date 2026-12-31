@@ -14,16 +14,25 @@ export const generateSecurePassword = (length = 12) => {
 };
 
 /**
- * Auto-generates initial Tenant Super Admin credential pair.
- * Hotel Admin and Admin credentials are now generated per-hotel upon hotel creation in hotel management.
- * @param {string} tenantSlug - e.g. "taj"
- * @param {string} ownerEmail - e.g. "owner@tajhotels.com"
+ * Builds a clean lowercase alphanumeric domain label from a tenant slug/name.
  */
-export const generateTenantCredentials = (tenantSlug, ownerEmail) => {
-  const cleanSlug = tenantSlug.toLowerCase().trim();
-  const domain = ownerEmail.includes('@') ? ownerEmail.split('@')[1] : 'guesthouse.com';
+const hotelEmailDomain = (value) => String(value || '')
+  .normalize('NFKD')
+  .replace(/[\u0300-\u036f]/g, '')
+  .toLowerCase()
+  .replace(/[^a-z0-9]/g, '')
+  .slice(0, 63) || 'hotel';
 
-  const superAdminEmail = `${cleanSlug}_superadmin@${domain}`;
+/**
+ * Auto-generates initial Tenant Super Admin credential pair using a hotel-scoped
+ * `.in` domain (never reusing the owner's personal email domain like @gmail.com).
+ * Hotel Admin and Admin credentials are generated per-hotel in hotel management.
+ * @param {string} tenantSlug - e.g. "taj" or "lemon-tree"
+ */
+export const generateTenantCredentials = (tenantSlug) => {
+  const domain = hotelEmailDomain(tenantSlug);
+
+  const superAdminEmail = `superadmin@${domain}.in`;
   const superAdminPassword = generateSecurePassword(12);
 
   return {

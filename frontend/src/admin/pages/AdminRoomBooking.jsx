@@ -8,6 +8,7 @@ import { toast } from 'react-toastify';
 import api from '../../utils/api';
 import { getRedirectPathForRole } from '../../utils/auth';
 import CaptureSessionModal from '../components/CaptureSessionModal';
+import { Dropdown } from '../../components/Dropdown';
 import '../styles/adminRoomBooking.css';
 
 const STEPS = ['Stay Details', 'Guest Info', 'Identity & Emergency', 'Review'];
@@ -47,6 +48,7 @@ const AdminRoomBooking = () => {
     bedId: '',
     checkIn: todayStr(),
     checkOut: '',
+    status: 'approved',
     fullName: '',
     email: '',
     phone: '',
@@ -130,6 +132,7 @@ const AdminRoomBooking = () => {
       if (form.bedId) payload.append('bedId', form.bedId);
       payload.append('checkIn', form.checkIn);
       payload.append('checkOut', form.checkOut);
+      payload.append('status', form.status || 'approved');
       payload.append('fullName', form.fullName.trim());
       const names = form.fullName.trim().split(' ');
       payload.append('firstName', names[0]);
@@ -215,6 +218,7 @@ const AdminRoomBooking = () => {
           bedId: bId || '',
           checkIn: b.checkIn ? new Date(b.checkIn).toISOString().split('T')[0] : todayStr(),
           checkOut: b.checkOut ? new Date(b.checkOut).toISOString().split('T')[0] : '',
+          status: ['pending', 'approved', 'cancelled'].includes(b.status) ? b.status : 'approved',
           fullName,
           email,
           phone,
@@ -378,6 +382,7 @@ const AdminRoomBooking = () => {
 
       payload.append('checkIn', form.checkIn);
       payload.append('checkOut', form.checkOut);
+      payload.append('status', form.status || 'approved');
 
       payload.append('fullName', form.fullName.trim());
       const names = form.fullName.trim().split(' ');
@@ -470,12 +475,15 @@ const AdminRoomBooking = () => {
                 {assignedGuestHouse ? (
                   <input value={displayHotelName} disabled />
                 ) : (
-                  <select name="guestHouseId" value={form.guestHouseId} onChange={updateForm} required>
-                    <option value="">Select hotel</option>
-                    {guestHouses.filter((gh) => !gh.maintenance).map((gh) => (
-                      <option key={gh._id} value={gh.guestHouseId}>{gh.guestHouseName}</option>
-                    ))}
-                  </select>
+                  <Dropdown
+                    name="guestHouseId"
+                    value={form.guestHouseId}
+                    placeholder="Select hotel"
+                    onChange={(val) => setForm((f) => ({ ...f, guestHouseId: val, roomIds: [], bedId: '' }))}
+                    options={guestHouses
+                      .filter((gh) => !gh.maintenance)
+                      .map((gh) => ({ value: gh.guestHouseId, label: gh.guestHouseName }))}
+                  />
                 )}
               </label>
               <label>
@@ -524,14 +532,34 @@ const AdminRoomBooking = () => {
               </label>
               <label>
                 Bed
-                <select name="bedId" value={form.bedId} onChange={updateForm} disabled={!form.roomIds[0]}>
-                  <option value="">Select bed (optional)</option>
-                  {beds.map((b) => (
-                    <option key={b._id} value={b._id} disabled={unavailableBeds.includes(b._id)}>
-                      Bed {b.bedNumber}{b.bedType ? ` (${b.bedType})` : ''}{unavailableBeds.includes(b._id) ? ' (Booked)' : ''}
-                    </option>
-                  ))}
-                </select>
+                <Dropdown
+                  name="bedId"
+                  value={form.bedId}
+                  placeholder="Select bed (optional)"
+                  disabled={!form.roomIds[0]}
+                  onChange={(val) => setForm((f) => ({ ...f, bedId: val }))}
+                  options={[
+                    { value: '', label: 'None (whole room)' },
+                    ...beds.map((b) => ({
+                      value: b._id,
+                      label: `Bed ${b.bedNumber}${b.bedType ? ` (${b.bedType})` : ''}${unavailableBeds.includes(b._id) ? ' (Booked)' : ''}`,
+                      disabled: unavailableBeds.includes(b._id),
+                    })),
+                  ]}
+                />
+              </label>
+              <label>
+                Status <span>*</span>
+                <Dropdown
+                  name="status"
+                  value={form.status}
+                  onChange={(val) => setForm((f) => ({ ...f, status: val }))}
+                  options={[
+                    { value: 'pending', label: 'Pending' },
+                    { value: 'approved', label: 'Approved' },
+                    { value: 'cancelled', label: 'Cancelled' },
+                  ]}
+                />
               </label>
             </div>
             <div className="arb-actions">
@@ -571,13 +599,18 @@ const AdminRoomBooking = () => {
               </label>
               <label>
                 Gender
-                <select name="gender" value={form.gender} onChange={updateForm}>
-                  <option value="">Select gender</option>
-                  <option value="male">Male</option>
-                  <option value="female">Female</option>
-                  <option value="other">Other</option>
-                  <option value="prefer_not_to_say">Prefer not to say</option>
-                </select>
+                <Dropdown
+                  name="gender"
+                  value={form.gender}
+                  placeholder="Select gender"
+                  onChange={(val) => setForm((f) => ({ ...f, gender: val }))}
+                  options={[
+                    { value: 'male', label: 'Male' },
+                    { value: 'female', label: 'Female' },
+                    { value: 'other', label: 'Other' },
+                    { value: 'prefer_not_to_say', label: 'Prefer not to say' },
+                  ]}
+                />
               </label>
               <label>
                 Nationality
@@ -597,7 +630,14 @@ const AdminRoomBooking = () => {
 
         {/* ── STEP 2 : Identity & Emergency ── */}
         {step === 2 && (
-          <form className="arb-card" onSubmit={(e) => { e.preventDefault(); goNext(); }}>
+          <form className="arb-card" onSubmit={(e) => {
+            e.preventDefault();
+            if (!form.identityType) {
+              toast.error('Please select an ID Type.');
+              return;
+            }
+            goNext();
+          }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1rem', flexWrap: 'wrap', gap: '0.5rem' }}>
               <h2 style={{ margin: 0 }}>Identity & Emergency</h2>
             </div>
@@ -605,18 +645,23 @@ const AdminRoomBooking = () => {
             <div className="arb-grid">
               <label>
                 ID Type <span>*</span>
-                <select name="identityType" value={form.identityType} onChange={updateForm} required>
-                  <option value="">Select ID type</option>
-                  <option value="Aadhaar">Aadhaar</option>
-                  <option value="PAN">PAN</option>
-                  <option value="Passport">Passport</option>
-                  <option value="Driving Licence">Driving Licence</option>
-                  <option value="Voter ID">Voter ID</option>
-                  <option value="Other">Other</option>
-                  {form.identityType && !['Aadhaar', 'PAN', 'Passport', 'Driving Licence', 'Voter ID', 'Other'].includes(form.identityType) && (
-                    <option value={form.identityType}>{form.identityType}</option>
-                  )}
-                </select>
+                <Dropdown
+                  name="identityType"
+                  value={form.identityType}
+                  placeholder="Select ID type"
+                  onChange={(val) => setForm((f) => ({ ...f, identityType: val }))}
+                  options={[
+                    'Aadhaar',
+                    'PAN',
+                    'Passport',
+                    'Driving Licence',
+                    'Voter ID',
+                    'Other',
+                    ...(form.identityType && !['Aadhaar', 'PAN', 'Passport', 'Driving Licence', 'Voter ID', 'Other'].includes(form.identityType)
+                      ? [form.identityType]
+                      : []),
+                  ].map((type) => ({ value: type, label: type }))}
+                />
               </label>
               <label>
                 ID Number
@@ -772,59 +817,99 @@ const AdminRoomBooking = () => {
 
         {/* ── STEP 3 : Review & Confirm ── */}
         {step === 3 && (
-          <div className="arb-card">
-            <h2 style={{ fontWeight: "bolder" }}>Review & Confirm</h2>
-            <div className="arb-review-section">
-              <h3>Stay Details</h3>
-              <div className="arb-review-grid">
-                <div><span>Hotel</span><strong>{displayHotelName}</strong></div>
-                <div><span>Rooms</span><strong>{selectedRoomNames.length ? selectedRoomNames.join(', ') : '—'}</strong></div>
-                <div><span>Bed</span><strong>{selectedBed ? `Bed ${selectedBed.bedNumber}${selectedBed.bedType ? ` (${selectedBed.bedType})` : ''}` : '—'}</strong></div>
-                <div><span>Check In</span><strong>{formatDate(form.checkIn)}</strong></div>
-                <div><span>Check Out</span><strong>{formatDate(form.checkOut)}</strong></div>
-              </div>
+          <div className="arb-card arb-review-card">
+            <div className="arb-review-topbar">
+              <h2>Review & Confirm</h2>
+              <span className={`arb-review-status-badge arb-review-status-badge--${form.status || 'approved'}`}>
+                {form.status || 'approved'}
+              </span>
             </div>
 
-            <div className="arb-review-section">
-              <h3>Guest Details</h3>
-              <div className="arb-review-grid">
-                <div><span>Full Name</span><strong>{form.fullName || '—'}</strong></div>
-                <div><span>Email</span><strong>{form.email || '—'}</strong></div>
-                <div><span>Phone</span><strong>{form.phone || '—'}</strong></div>
-                {form.dateOfBirth && <div><span>Date of Birth</span><strong>{formatDate(form.dateOfBirth)}</strong></div>}
-                {form.gender && <div><span>Gender</span><strong>{form.gender}</strong></div>}
-                {form.nationality && <div><span>Nationality</span><strong>{form.nationality}</strong></div>}
-                {form.address && <div className="full"><span>Address</span><strong>{form.address}</strong></div>}
+            <div className="arb-review-columns">
+              <div className="arb-review-panel">
+                <div className="arb-review-panel-header">Stay Details</div>
+                <table className="arb-kv-table">
+                  <tbody>
+                    <tr><th>Hotel</th><td>{displayHotelName}</td></tr>
+                    <tr><th>Rooms</th><td>{selectedRoomNames.length ? selectedRoomNames.join(', ') : '—'}</td></tr>
+                    <tr><th>Bed</th><td>{selectedBed ? `Bed ${selectedBed.bedNumber}${selectedBed.bedType ? ` (${selectedBed.bedType})` : ''}` : '—'}</td></tr>
+                    <tr><th>Check In</th><td>{formatDate(form.checkIn)}</td></tr>
+                    <tr><th>Check Out</th><td>{formatDate(form.checkOut)}</td></tr>
+                    <tr><th>Status</th><td style={{ textTransform: 'capitalize' }}>{form.status || 'approved'}</td></tr>
+                  </tbody>
+                </table>
               </div>
-            </div>
 
-            <div className="arb-review-section">
-              <h3>Identity & Emergency</h3>
-              <div className="arb-review-grid">
-                <div><span>ID Type</span><strong>{form.identityType || '—'}</strong></div>
-                <div><span>ID Number</span><strong>{form.identityNumber || '—'}</strong></div>
-                <div><span>Verification Doc</span><strong>{capturedPrimaryDoc ? '✓ Captured via Phone QR' : verificationImage ? verificationImage.name : existingPrimaryDoc ? '✓ Existing Document on file' : (isEditMode ? 'Existing Image' : '—')}</strong></div>
-                <div><span>Emergency Contact</span><strong>{form.emergencyContactName || '—'}</strong></div>
-                <div><span>Emergency Phone</span><strong>{form.emergencyContactPhone || '—'}</strong></div>
-                {form.specialRequests && <div className="full"><span>Special Requests</span><strong>{form.specialRequests}</strong></div>}
+              <div className="arb-review-panel">
+                <div className="arb-review-panel-header">Guest Details</div>
+                <table className="arb-kv-table">
+                  <tbody>
+                    <tr><th>Full Name</th><td>{form.fullName || '—'}</td></tr>
+                    <tr><th>Email</th><td>{form.email || '—'}</td></tr>
+                    <tr><th>Phone</th><td>{form.phone || '—'}</td></tr>
+                    {form.dateOfBirth && <tr><th>Date of Birth</th><td>{formatDate(form.dateOfBirth)}</td></tr>}
+                    {form.gender && <tr><th>Gender</th><td style={{ textTransform: 'capitalize' }}>{form.gender.replace(/_/g, ' ')}</td></tr>}
+                    {form.nationality && <tr><th>Nationality</th><td>{form.nationality}</td></tr>}
+                    {form.address && <tr><th>Address</th><td>{form.address}</td></tr>}
+                  </tbody>
+                </table>
               </div>
-            </div>
 
-            {familyMembers.length > 0 && (
-              <div className="arb-review-section">
-                <h3>Family Members ({familyMembers.length})</h3>
-                <div className="arb-review-grid">
-                  {familyMembers.map((m, i) => (
-                    <div key={i}>
-                      <span>Member {i + 1}</span>
-                      <strong>{m.name || '—'} ({m.relation || '—'}, {m.age || '—'} yrs) {m.capturedUrl ? '✓ QR Verified' : ''}</strong>
-                    </div>
-                  ))}
+              <div className="arb-review-panel">
+                <div className="arb-review-panel-header">Identity & Emergency</div>
+                <table className="arb-kv-table">
+                  <tbody>
+                    <tr><th>ID Type</th><td>{form.identityType || '—'}</td></tr>
+                    <tr><th>ID Number</th><td>{form.identityNumber || '—'}</td></tr>
+                    <tr>
+                      <th>Verification Doc</th>
+                      <td>
+                        {capturedPrimaryDoc
+                          ? '✓ Captured via Phone QR'
+                          : verificationImage
+                            ? verificationImage.name
+                            : existingPrimaryDoc
+                              ? '✓ Existing Document on file'
+                              : (isEditMode ? 'Existing Image' : '—')}
+                      </td>
+                    </tr>
+                    <tr><th>Emergency Contact</th><td>{form.emergencyContactName || '—'}</td></tr>
+                    <tr><th>Emergency Phone</th><td>{form.emergencyContactPhone || '—'}</td></tr>
+                    {form.specialRequests && <tr><th>Special Requests</th><td>{form.specialRequests}</td></tr>}
+                  </tbody>
+                </table>
+              </div>
+
+              {familyMembers.length > 0 && (
+                <div className="arb-review-panel arb-review-panel--wide">
+                  <div className="arb-review-panel-header">Family Members ({familyMembers.length})</div>
+                  <table className="arb-review-table">
+                    <thead>
+                      <tr>
+                        <th>#</th>
+                        <th>Name</th>
+                        <th>Relation</th>
+                        <th>Age</th>
+                        <th>Doc</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {familyMembers.map((m, i) => (
+                        <tr key={i}>
+                          <td>{i + 1}</td>
+                          <td>{m.name || '—'}</td>
+                          <td>{m.relation || '—'}</td>
+                          <td>{m.age || '—'}</td>
+                          <td>{m.capturedUrl ? '✓ QR Verified' : m.image ? m.image.name : '—'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
-              </div>
-            )}
+              )}
+            </div>
 
-            <div className="arb-actions">
+            <div className="arb-actions arb-review-actions">
               <button type="button" className="arb-btn-secondary" onClick={goBack} disabled={submitting}>← Back</button>
               <button type="button" className="arb-btn-primary" onClick={handleSubmitBooking} disabled={submitting}>
                 {submitting ? (isEditMode ? 'Updating…' : 'Booking…') : (isEditMode ? 'Confirm & Update' : 'Confirm & Book')}

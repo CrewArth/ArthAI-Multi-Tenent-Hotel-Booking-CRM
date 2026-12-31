@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { saKbApi } from '../api/saApi';
 import { UploadCloud, Trash2, RefreshCw, Search, FileText, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Dropdown } from '../components/Dropdown';
 
 const formatBytes = (bytes = 0) => {
   if (!bytes) return '0 B';
@@ -136,17 +137,17 @@ export const CentralKnowledgeBase = () => {
           <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: '#475569', marginBottom: '6px' }}>
             Category
           </label>
-          <select
+          <Dropdown
             value={uploadCategory}
-            onChange={(e) => setUploadCategory(e.target.value)}
-            style={{ width: '100%', padding: '9px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '14px', background: '#fff' }}
-          >
-            <option value="general">General</option>
-            <option value="booking">Booking</option>
-            <option value="billing">Billing & GST</option>
-            <option value="inventory">Inventory</option>
-            <option value="admin">Admin</option>
-          </select>
+            onChange={(val) => setUploadCategory(val)}
+            options={[
+              { value: 'general', label: 'General' },
+              { value: 'booking', label: 'Booking' },
+              { value: 'billing', label: 'Billing & GST' },
+              { value: 'inventory', label: 'Inventory' },
+              { value: 'admin', label: 'Admin' },
+            ]}
+          />
         </div>
 
         <div>
@@ -198,18 +199,21 @@ export const CentralKnowledgeBase = () => {
             />
           </div>
 
-          <select
+          <Dropdown
+            fullWidth={false}
+            ariaLabel="Filter documents by category"
             value={categoryFilter}
-            onChange={(e) => { setCategoryFilter(e.target.value); setPage(1); }}
-            style={{ padding: '8px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px', background: '#fff' }}
-          >
-            <option value="all">All Categories</option>
-            <option value="general">General</option>
-            <option value="booking">Booking</option>
-            <option value="billing">Billing & GST</option>
-            <option value="inventory">Inventory</option>
-            <option value="admin">Admin</option>
-          </select>
+            onChange={(val) => { setCategoryFilter(val); setPage(1); }}
+            style={{ minWidth: '170px' }}
+            options={[
+              { value: 'all', label: 'All Categories' },
+              { value: 'general', label: 'General' },
+              { value: 'booking', label: 'Booking' },
+              { value: 'billing', label: 'Billing & GST' },
+              { value: 'inventory', label: 'Inventory' },
+              { value: 'admin', label: 'Admin' },
+            ]}
+          />
         </div>
 
         <div style={{ overflowX: 'auto', border: '1px solid #e2e8f0', borderRadius: '10px' }}>

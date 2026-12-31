@@ -93,7 +93,7 @@ export const HotelAdminDashboard = () => {
       align: 'right',
       render: (b) => (
         <span style={{ fontWeight: 700, color: 'var(--ha-text-main)' }}>
-          {formatCurrency(b.bookingTotal || b.amountPaid)}
+          {formatCurrency(b.amountPaid || 0)}
         </span>
       ),
     },

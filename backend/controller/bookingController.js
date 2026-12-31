@@ -268,6 +268,11 @@ export const createAdminBooking = async (req, res) => {
 
     const generatedBookingId = await generateBookingId(req.tenantDb);
 
+    const requestedStatus = String(req.body.status || '').trim().toLowerCase();
+    const resolvedStatus = ['pending', 'approved', 'cancelled'].includes(requestedStatus)
+      ? requestedStatus
+      : 'approved';
+
     const booking = await Booking.create({
       bookingId: generatedBookingId,
       userId: guestUser._id,
@@ -276,7 +281,7 @@ export const createAdminBooking = async (req, res) => {
       bedId: selectedBedId,
       checkIn: checkInDate,
       checkOut: checkOutDate,
-      status: "approved",
+      status: resolvedStatus,
       verificationImage: req.verificationImageUrl || req.body.verificationImage || null,
       familyMembers: familyMembersWithImages,
       guests: initialGuests,
@@ -287,10 +292,19 @@ export const createAdminBooking = async (req, res) => {
     const { sendEmail: shouldSendEmail, sendWhatsapp: shouldSendWhatsapp } = await getNotificationConfig(req.tenantModels, guestHouse);
 
     if (shouldSendEmail) {
+      const bookingForEmail = {
+        ...(typeof booking.toObject === 'function' ? booking.toObject() : booking),
+        roomIds: rooms,
+        bedId: bed || booking.bedId,
+      };
       sendEmail({
         to: email,
         subject: "Room Booked Successfully",
-        html: bookingRequest({ email, firstName: fullName.split(' ')[0] || fullName, lastName: fullName.split(' ').slice(1).join(' ') || '' }, booking, guestHouse),
+        html: bookingRequest(
+          { email, firstName: fullName.split(' ')[0] || fullName, lastName: fullName.split(' ').slice(1).join(' ') || '' },
+          bookingForEmail,
+          guestHouse
+        ),
       }).catch((error) => console.error("Email send error:", error));
     }
 
@@ -392,22 +406,40 @@ export const createBooking = async (req, res) => {
 
     const { sendEmail: shouldSendEmail, sendWhatsapp: shouldSendWhatsapp } = await getNotificationConfig(req.tenantModels, guestHouse);
 
-    if (shouldSendEmail) {
-      sendEmail({
-        to: user.email || req.body.email,
-        subject: "Room Booked Successfully",
-        html: bookingRequest(user, newBooking, guestHouse),
-      }).catch(err => console.error("Email send error:", err));
-    }
+    if (shouldSendEmail || shouldSendWhatsapp) {
+      const [bookedRooms, bookedBed] = await Promise.all([
+        roomIds.length
+          ? Room.find({ _id: { $in: roomIds } }).select('roomNumber roomType').lean()
+          : Promise.resolve([]),
+        selectedBedId
+          ? Bed.findById(selectedBedId).select('bedNumber bedType').lean()
+          : Promise.resolve(null),
+      ]);
 
-    if (shouldSendWhatsapp) {
-      sendBookingWhatsApp({
-        to: req.body.phone || user.phone,
-        guestHouseName: guestHouse.guestHouseName,
-        checkIn: newBooking.checkIn,
-        checkOut: newBooking.checkOut,
-        roomNumber: "Pending assignment",
-      }).catch(err => console.error("WhatsApp send error:", err));
+      if (shouldSendEmail) {
+        const bookingForEmail = {
+          ...(typeof newBooking.toObject === 'function' ? newBooking.toObject() : newBooking),
+          roomIds: bookedRooms,
+          bedId: bookedBed || newBooking.bedId,
+        };
+        sendEmail({
+          to: user.email || req.body.email,
+          subject: "Room Booked Successfully",
+          html: bookingRequest(user, bookingForEmail, guestHouse),
+        }).catch(err => console.error("Email send error:", err));
+      }
+
+      if (shouldSendWhatsapp) {
+        const roomLabel = bookedRooms.map((r) => (r?.roomNumber ? `Room ${r.roomNumber}` : '')).filter(Boolean).join(', ')
+          || "Pending assignment";
+        sendBookingWhatsApp({
+          to: req.body.phone || user.phone,
+          guestHouseName: guestHouse.guestHouseName,
+          checkIn: newBooking.checkIn,
+          checkOut: newBooking.checkOut,
+          roomNumber: roomLabel,
+        }).catch(err => console.error("WhatsApp send error:", err));
+      }
     }
 
     logAction({
@@ -1057,6 +1089,7 @@ export const updateAdminBooking = async (req, res) => {
     const {
       guestHouseId, bedId,
       checkIn, checkOut,
+      status,
       fullName: rawFullName, firstName, lastName, email, phone, address,
       dateOfBirth, gender, nationality,
       identityType, identityNumber,
@@ -1197,6 +1230,11 @@ export const updateAdminBooking = async (req, res) => {
       specialRequests: specialRequests?.trim(),
     };
 
+    const normalizedStatus = String(status || '').trim().toLowerCase();
+    if (['pending', 'approved', 'cancelled'].includes(normalizedStatus)) {
+      updateData.status = normalizedStatus;
+    }
+
     if (req.verificationImageUrl) {
       updateData.verificationImage = req.verificationImageUrl;
     }
@@ -1209,12 +1247,50 @@ export const updateAdminBooking = async (req, res) => {
       entityType: "Booking",
       entityId: updated._id,
       performedBy: req.user?.email || "Admin",
-      details: { guestHouseId, roomIds, bedId, checkIn, checkOut },
+      details: { guestHouseId, roomIds, bedId, checkIn, checkOut, ...(updateData.status ? { status: updateData.status } : {}) },
     }, req.tenantDb).catch((err) => console.error("Audit log error:", err));
 
     return res.status(200).json({ message: "Booking updated successfully", booking: updated });
   } catch (error) {
     console.error("Error updating admin booking:", error);
     return res.status(500).json({ message: error.message || "Server error updating booking" });
+  }
+};
+
+export const updateBookingStatus = async (req, res) => {
+  try {
+    const { Booking } = req.tenantModels;
+    const { id } = req.params;
+    const nextStatus = String(req.body?.status || '').trim().toLowerCase();
+
+    if (!['pending', 'approved', 'cancelled'].includes(nextStatus)) {
+      return res.status(400).json({ message: "Invalid status. Allowed values: pending, approved, cancelled" });
+    }
+
+    const updated = await Booking.findByIdAndUpdate(
+      id,
+      { status: nextStatus },
+      { new: true }
+    );
+
+    if (!updated) {
+      return res.status(404).json({ message: "Booking not found" });
+    }
+
+    const dbName = req.tenantDb?.name || 'default';
+    await deletePatternCache(`tenant:${dbName}:*`);
+
+    logAction({
+      action: "BOOKING_STATUS_UPDATED",
+      entityType: "Booking",
+      entityId: updated._id,
+      performedBy: req.user?.email || "Admin",
+      details: { status: nextStatus },
+    }, req.tenantDb).catch((err) => console.error("Audit log error:", err));
+
+    return res.status(200).json({ message: "Booking status updated", booking: updated });
+  } catch (error) {
+    console.error("Error updating booking status:", error);
+    return res.status(500).json({ message: error.message || "Server error updating booking status" });
   }
 };

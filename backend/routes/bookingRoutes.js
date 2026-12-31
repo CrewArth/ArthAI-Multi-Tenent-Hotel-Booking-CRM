@@ -13,7 +13,8 @@ import {
   exportDailyBookings,
   getUserBookingHistory,
   getBookingById,
-  updateAdminBooking
+  updateAdminBooking,
+  updateBookingStatus
 } from "../controller/bookingController.js";
 import {
   createCaptureSession,
@@ -91,10 +92,16 @@ router.post(
   getUserBookingHistory
 );
 
-// Admin approves / rejects / cancels booking
+// Admin approves / rejects / cancels / updates status of booking
 router.patch("/:id/approve", approveBooking);
 router.patch("/:id/reject", rejectBooking);
 router.patch("/:id/cancel", cancelBooking);
+router.patch(
+  "/:id/status",
+  authenticate,
+  authorize('ADMIN', 'SUPER_ADMIN', 'HOTEL_ADMIN'),
+  updateBookingStatus
+);
 
 // To Check Room or Bed Availability
 router.post("/availability", checkAvailability);

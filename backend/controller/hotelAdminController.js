@@ -20,7 +20,7 @@ const getAssignedGuestHouseId = (user) => {
  */
 export const getDashboardStats = async (req, res) => {
   try {
-    const { GuestHouse, Room, Bed, Booking } = req.tenantModels;
+    const { GuestHouse, Room, Bed, Booking, Payment } = req.tenantModels;
     const assignedId = getAssignedGuestHouseId(req.user);
 
     if (!assignedId && req.user?.role !== 'SUPER_ADMIN') {
@@ -62,9 +62,22 @@ export const getDashboardStats = async (req, res) => {
       return checkOut >= today && checkOut < tomorrow;
     });
 
+    // Aggregate actual paid amounts from Payment collection per booking
+    const paidByBooking = {};
+    if (Payment && allBookings.length > 0) {
+      const bookingObjectIds = allBookings.map((b) => b._id);
+      const payments = await Payment.find({ bookingId: { $in: bookingObjectIds } })
+        .select('bookingId amountPaid')
+        .lean();
+      payments.forEach((p) => {
+        const key = String(p.bookingId);
+        paidByBooking[key] = (paidByBooking[key] || 0) + (Number(p.amountPaid) || 0);
+      });
+    }
+
     const totalRevenue = allBookings
       .filter(b => b.status !== 'cancelled' && b.status !== 'rejected')
-      .reduce((sum, b) => sum + (Number(b.bookingTotal) || Number(b.amountPaid) || 0), 0);
+      .reduce((sum, b) => sum + (paidByBooking[String(b._id)] || Number(b.amountPaid) || 0), 0);
 
     const pendingPayments = allBookings
       .filter(b => b.status !== 'cancelled' && b.status !== 'rejected')
@@ -73,6 +86,11 @@ export const getDashboardStats = async (req, res) => {
     const totalRooms = rooms.length;
     const occupiedRooms = activeBookings.reduce((acc, b) => acc + (b.roomIds?.length || 1), 0);
     const occupancyRate = totalRooms > 0 ? Math.min(100, Math.round((occupiedRooms / totalRooms) * 100)) : 0;
+
+    const recentBookings = allBookings.slice(0, 5).map((b) => ({
+      ...b,
+      amountPaid: paidByBooking[String(b._id)] || Number(b.amountPaid) || 0,
+    }));
 
     return res.status(200).json({
       hotel: guestHouse,
@@ -86,7 +104,7 @@ export const getDashboardStats = async (req, res) => {
         totalRevenue,
         pendingPayments,
       },
-      recentBookings: allBookings.slice(0, 5),
+      recentBookings,
     });
   } catch (error) {
     console.error('[HotelAdminController] getDashboardStats error:', error);

@@ -348,36 +348,62 @@ const UserProfileManagement = () => {
         <div className="page-modal-backdrop" onClick={() => setIsBookingsModalOpen(false)}>
           <div
             className="page-modal-card"
-            style={{ maxWidth: '850px' }}
+            style={{ maxWidth: '920px', width: '95%' }}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="page-modal-header">
               <h3>Bookings for {bookingsModalUser?.firstName} {bookingsModalUser?.lastName}</h3>
               <button className="page-modal-close" onClick={() => setIsBookingsModalOpen(false)}>✕</button>
             </div>
-            <div className="page-modal-body" style={{ maxHeight: '60vh', overflowY: 'auto' }}>
+            <div className="page-modal-body" style={{ maxHeight: '60vh', overflowY: 'auto', padding: 0 }}>
               {loadingBookings ? (
-                <p>Loading bookings...</p>
+                <p style={{ padding: '20px', color: '#64748b', margin: 0 }}>Loading bookings...</p>
               ) : userBookings.length === 0 ? (
-                <p>No bookings found for this guest.</p>
+                <p style={{ padding: '20px', color: '#64748b', margin: 0 }}>No bookings found for this guest.</p>
               ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                  {userBookings.map((b) => (
-                    <div key={b._id} style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <div>
-                        <div style={{ fontWeight: 700, color: '#0f172a' }}>
-                          {b.guestHouseId?.guestHouseName ? `${b.guestHouseId.guestHouseName} — ` : ''}
-                          {Array.isArray(b.roomIds) && b.roomIds.length
-                            ? b.roomIds.map(r => r.roomNumber ? `Room ${r.roomNumber}` : '').filter(Boolean).join(', ')
-                            : formatBookingId(b)}
-                        </div>
-                        <div style={{ fontSize: '0.8rem', color: '#64748b', marginTop: '2px' }}>
-                          ID: <span style={{ fontWeight: 600, color: '#0f172a' }}>{formatBookingId(b)}</span> | Check-in: {new Date(b.checkIn).toLocaleDateString()} | Check-out: {new Date(b.checkOut).toLocaleDateString()}
-                        </div>
-                      </div>
-                      <StatusBadge status={b.status} />
-                    </div>
-                  ))}
+                <div style={{ overflowX: 'auto' }}>
+                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem', textAlign: 'left' }}>
+                    <thead>
+                      <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', position: 'sticky', top: 0, zIndex: 1 }}>
+                        <th style={{ padding: '10px 14px', fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: '#475569', whiteSpace: 'nowrap' }}>Booking ID</th>
+                        <th style={{ padding: '10px 14px', fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: '#475569', whiteSpace: 'nowrap' }}>Hotel</th>
+                        <th style={{ padding: '10px 14px', fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: '#475569', whiteSpace: 'nowrap' }}>Room / Bed</th>
+                        <th style={{ padding: '10px 14px', fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: '#475569', whiteSpace: 'nowrap' }}>Check-in</th>
+                        <th style={{ padding: '10px 14px', fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: '#475569', whiteSpace: 'nowrap' }}>Check-out</th>
+                        <th style={{ padding: '10px 14px', fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: '#475569', whiteSpace: 'nowrap' }}>Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {userBookings.map((b) => {
+                        const roomsText = Array.isArray(b.roomIds) && b.roomIds.length
+                          ? b.roomIds.map((r) => (r?.roomNumber ? `Room ${r.roomNumber}` : '')).filter(Boolean).join(', ')
+                          : '—';
+                        const bedText = b.bedId?.bedNumber ? ` / Bed ${b.bedId.bedNumber}` : '';
+                        return (
+                          <tr key={b._id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                            <td style={{ padding: '10px 14px', fontWeight: 700, color: '#0f172a', whiteSpace: 'nowrap', fontFamily: 'monospace' }}>
+                              {formatBookingId(b)}
+                            </td>
+                            <td style={{ padding: '10px 14px', color: '#1e293b', fontWeight: 600 }}>
+                              {b.guestHouseId?.guestHouseName || '—'}
+                            </td>
+                            <td style={{ padding: '10px 14px', color: '#334155', whiteSpace: 'nowrap' }}>
+                              {roomsText}{bedText}
+                            </td>
+                            <td style={{ padding: '10px 14px', color: '#334155', whiteSpace: 'nowrap' }}>
+                              {b.checkIn ? new Date(b.checkIn).toLocaleDateString('en-IN') : '—'}
+                            </td>
+                            <td style={{ padding: '10px 14px', color: '#334155', whiteSpace: 'nowrap' }}>
+                              {b.checkOut ? new Date(b.checkOut).toLocaleDateString('en-IN') : '—'}
+                            </td>
+                            <td style={{ padding: '10px 14px', whiteSpace: 'nowrap' }}>
+                              <StatusBadge status={b.status} />
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
                 </div>
               )}
             </div>
