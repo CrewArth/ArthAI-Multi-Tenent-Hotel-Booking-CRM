@@ -378,7 +378,11 @@ const UserProfileManagement = () => {
                         const roomsText = Array.isArray(b.roomIds) && b.roomIds.length
                           ? b.roomIds.map((r) => (r?.roomNumber ? `Room ${r.roomNumber}` : '')).filter(Boolean).join(', ')
                           : '—';
-                        const bedText = b.bedId?.bedNumber ? ` / Bed ${b.bedId.bedNumber}` : '';
+                        const bedList = Array.isArray(b.bedIds) && b.bedIds.length
+                          ? b.bedIds
+                          : (b.bedId ? [b.bedId] : []);
+                        const bedNames = bedList.map((bed) => (bed?.bedNumber ? `Bed ${bed.bedNumber}` : '')).filter(Boolean).join(', ');
+                        const bedText = bedNames ? ` / ${bedNames}` : '';
                         return (
                           <tr key={b._id} style={{ borderBottom: '1px solid #f1f5f9' }}>
                             <td style={{ padding: '10px 14px', fontWeight: 700, color: '#0f172a', whiteSpace: 'nowrap', fontFamily: 'monospace' }}>

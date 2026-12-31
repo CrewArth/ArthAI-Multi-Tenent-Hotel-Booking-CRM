@@ -45,7 +45,7 @@ const AdminRoomBooking = () => {
   const [form, setForm] = useState({
     guestHouseId: '',
     roomIds: [],
-    bedId: '',
+    bedIds: [],
     checkIn: todayStr(),
     checkOut: '',
     status: 'approved',
@@ -129,7 +129,10 @@ const AdminRoomBooking = () => {
       const payload = new FormData();
       payload.append('guestHouseId', selectedGuestHouse.guestHouseId || selectedGuestHouse._id);
       payload.append('roomIds', JSON.stringify(form.roomIds));
-      if (form.bedId) payload.append('bedId', form.bedId);
+      if (form.bedIds.length) {
+        payload.append('bedIds', JSON.stringify(form.bedIds));
+        payload.append('bedId', form.bedIds[0]);
+      }
       payload.append('checkIn', form.checkIn);
       payload.append('checkOut', form.checkOut);
       payload.append('status', form.status || 'approved');
@@ -190,7 +193,9 @@ const AdminRoomBooking = () => {
             ? [typeof b.roomId === 'object' ? b.roomId._id : b.roomId]
             : [];
 
-        const bId = typeof b.bedId === 'object' ? b.bedId?._id : b.bedId;
+        const bIds = Array.isArray(b.bedIds) && b.bedIds.length
+          ? b.bedIds.map((bed) => (typeof bed === 'object' ? bed._id : bed)).filter(Boolean)
+          : (b.bedId ? [typeof b.bedId === 'object' ? b.bedId?._id : b.bedId].filter(Boolean) : []);
 
         const u = b.userId && typeof b.userId === 'object' ? b.userId : {};
         const fullName = (u.firstName ? `${u.firstName} ${u.lastName || ''}`.trim() : (b.fullName || '')).trim();
@@ -215,7 +220,7 @@ const AdminRoomBooking = () => {
         setForm({
           guestHouseId: ghId || '',
           roomIds: rIds,
-          bedId: bId || '',
+          bedIds: bIds,
           checkIn: b.checkIn ? new Date(b.checkIn).toISOString().split('T')[0] : todayStr(),
           checkOut: b.checkOut ? new Date(b.checkOut).toISOString().split('T')[0] : '',
           status: ['pending', 'approved', 'cancelled'].includes(b.status) ? b.status : 'approved',
@@ -313,11 +318,11 @@ const AdminRoomBooking = () => {
         // Drop any selected rooms that are now booked
         setForm((f) => {
           const filteredRooms = f.roomIds.filter((id) => !newUnavailableRooms.includes(id));
-          const newBedId = newUnavailableBeds.includes(f.bedId) ? '' : f.bedId;
-          if (filteredRooms.length === f.roomIds.length && newBedId === f.bedId) {
+          const filteredBeds = f.bedIds.filter((id) => !newUnavailableBeds.includes(id));
+          if (filteredRooms.length === f.roomIds.length && filteredBeds.length === f.bedIds.length) {
             return f;
           }
-          return { ...f, roomIds: filteredRooms, bedId: newBedId };
+          return { ...f, roomIds: filteredRooms, bedIds: filteredBeds };
         });
       })
       .catch(() => toast.error('Unable to check availability.'));
@@ -327,7 +332,7 @@ const AdminRoomBooking = () => {
   const updateForm = (e) => {
     const { name, value } = e.target;
     setForm((f) => {
-      if (name === 'guestHouseId') return { ...f, guestHouseId: value, roomIds: [], bedId: '' };
+      if (name === 'guestHouseId') return { ...f, guestHouseId: value, roomIds: [], bedIds: [] };
       return { ...f, [name]: value };
     });
   };
@@ -340,7 +345,18 @@ const AdminRoomBooking = () => {
     setForm((f) => ({
       ...f,
       roomIds: nextRoomIds,
-      bedId: f.roomIds.includes(f.bedId) ? f.bedId : '',
+      bedIds: nextRoomIds.length === 0 ? [] : f.bedIds,
+    }));
+  };
+
+  const handleBedSelection = (selectedItems) => {
+    const nextBedIds = Array.isArray(selectedItems)
+      ? selectedItems.map((item) => item._id || item.value || item).filter(Boolean)
+      : [];
+
+    setForm((f) => ({
+      ...f,
+      bedIds: nextBedIds,
     }));
   };
 
@@ -378,7 +394,10 @@ const AdminRoomBooking = () => {
       payload.append('guestHouseId', chosenGhId);
       payload.append('roomIds', JSON.stringify(form.roomIds));
 
-      if (form.bedId) payload.append('bedId', form.bedId);
+      if (form.bedIds.length) {
+        payload.append('bedIds', JSON.stringify(form.bedIds));
+        payload.append('bedId', form.bedIds[0]);
+      }
 
       payload.append('checkIn', form.checkIn);
       payload.append('checkOut', form.checkOut);
@@ -434,7 +453,9 @@ const AdminRoomBooking = () => {
     }
   };
 
-  const selectedBed = beds.find((b) => b._id === form.bedId);
+  const selectedBedNames = beds
+    .filter((b) => form.bedIds.includes(b._id))
+    .map((b) => (b.bedType ? `Bed ${b.bedNumber} (${b.bedType})` : `Bed ${b.bedNumber}`));
   const selectedRoomNames = rooms
     .filter((r) => form.roomIds.includes(r._id))
     .map((r) => r.roomType ? `Room ${r.roomNumber} (${r.roomType})` : `Room ${r.roomNumber}`);
@@ -479,7 +500,7 @@ const AdminRoomBooking = () => {
                     name="guestHouseId"
                     value={form.guestHouseId}
                     placeholder="Select hotel"
-                    onChange={(val) => setForm((f) => ({ ...f, guestHouseId: val, roomIds: [], bedId: '' }))}
+                    onChange={(val) => setForm((f) => ({ ...f, guestHouseId: val, roomIds: [], bedIds: [] }))}
                     options={guestHouses
                       .filter((gh) => !gh.maintenance)
                       .map((gh) => ({ value: gh.guestHouseId, label: gh.guestHouseName }))}
@@ -531,22 +552,42 @@ const AdminRoomBooking = () => {
                 )}
               </label>
               <label>
-                Bed
-                <Dropdown
-                  name="bedId"
-                  value={form.bedId}
-                  placeholder="Select bed (optional)"
-                  disabled={!form.roomIds[0]}
-                  onChange={(val) => setForm((f) => ({ ...f, bedId: val }))}
-                  options={[
-                    { value: '', label: 'None (whole room)' },
-                    ...beds.map((b) => ({
-                      value: b._id,
-                      label: `Bed ${b.bedNumber}${b.bedType ? ` (${b.bedType})` : ''}${unavailableBeds.includes(b._id) ? ' (Booked)' : ''}`,
-                      disabled: unavailableBeds.includes(b._id),
-                    })),
-                  ]}
+                Beds (optional)
+                <Multiselect
+                  className="room-multiselect"
+                  options={beds
+                    .filter((b) => !unavailableBeds.includes(b._id))
+                    .map((b) => ({
+                      _id: b._id,
+                      name: b.bedType ? `Bed ${b.bedNumber} (${b.bedType})` : `Bed ${b.bedNumber}`,
+                    }))}
+                  selectedValues={form.bedIds
+                    .filter((id) => !unavailableBeds.includes(id))
+                    .map((id) => {
+                      const b = beds.find((item) => item._id === id);
+                      return b
+                        ? { _id: b._id, name: b.bedType ? `Bed ${b.bedNumber} (${b.bedType})` : `Bed ${b.bedNumber}` }
+                        : { _id: id, name: id };
+                    })}
+                  onSelect={handleBedSelection}
+                  onRemove={handleBedSelection}
+                  displayValue="name"
+                  placeholder={form.roomIds.length ? 'Select beds (optional)' : 'Choose room first'}
+                  disable={!form.roomIds.length}
+                  showCheckbox
+                  closeIcon="cancel"
+                  avoidHighlightFirstOption
                 />
+                <small>
+                  {form.bedIds.length
+                    ? `${form.bedIds.length} bed(s) selected`
+                    : 'Leave empty to book the entire room'}
+                </small>
+                {beds.filter((b) => unavailableBeds.includes(b._id)).length > 0 && (
+                  <small style={{ color: '#94a3b8', display: 'block', marginTop: '4px' }}>
+                    {beds.filter((b) => unavailableBeds.includes(b._id)).length} bed(s) not shown (already booked)
+                  </small>
+                )}
               </label>
               <label>
                 Status <span>*</span>
@@ -832,7 +873,7 @@ const AdminRoomBooking = () => {
                   <tbody>
                     <tr><th>Hotel</th><td>{displayHotelName}</td></tr>
                     <tr><th>Rooms</th><td>{selectedRoomNames.length ? selectedRoomNames.join(', ') : '—'}</td></tr>
-                    <tr><th>Bed</th><td>{selectedBed ? `Bed ${selectedBed.bedNumber}${selectedBed.bedType ? ` (${selectedBed.bedType})` : ''}` : '—'}</td></tr>
+                    <tr><th>Beds</th><td>{selectedBedNames.length ? selectedBedNames.join(', ') : 'Whole Room'}</td></tr>
                     <tr><th>Check In</th><td>{formatDate(form.checkIn)}</td></tr>
                     <tr><th>Check Out</th><td>{formatDate(form.checkOut)}</td></tr>
                     <tr><th>Status</th><td style={{ textTransform: 'capitalize' }}>{form.status || 'approved'}</td></tr>

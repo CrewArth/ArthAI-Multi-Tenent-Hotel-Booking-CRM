@@ -104,8 +104,18 @@ export default function Calendar({ assignedGhId = null }) {
           extendedProps: {
             guestHouse: booking.guestHouseId?.guestHouseName || 'N/A',
             room: Array.isArray(booking.roomIds) && booking.roomIds.length ? booking.roomIds.map(r => r?.roomNumber ? `${r.roomNumber}` : '').filter(Boolean).join(', ') || 'N/A' : 'N/A',
-            bed: booking.bedId?.bedNumber || 'N/A',
-            bedType: booking.bedId?.bedType || 'N/A',
+            bed: (() => {
+              const bedList = Array.isArray(booking.bedIds) && booking.bedIds.length
+                ? booking.bedIds
+                : (booking.bedId ? [booking.bedId] : []);
+              return bedList.map((b) => b?.bedNumber).filter(Boolean).join(', ') || 'N/A';
+            })(),
+            bedType: (() => {
+              const bedList = Array.isArray(booking.bedIds) && booking.bedIds.length
+                ? booking.bedIds
+                : (booking.bedId ? [booking.bedId] : []);
+              return [...new Set(bedList.map((b) => b?.bedType).filter(Boolean))].join(', ') || 'N/A';
+            })(),
             email: userEmail,
             checkIn: booking.checkIn,
             checkOut: booking.checkOut,

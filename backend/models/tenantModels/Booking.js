@@ -31,6 +31,10 @@ const bookingSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: "Bed",
     },
+    bedIds: [{
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Bed",
+    }],
     checkIn: {
       type: Date,
       required: true,
@@ -90,6 +94,7 @@ const bookingSchema = new mongoose.Schema(
 );
 
 bookingSchema.index({ bedId: 1, status: 1, checkIn: 1, checkOut: 1 });
+bookingSchema.index({ bedIds: 1, status: 1, checkIn: 1, checkOut: 1 });
 bookingSchema.index({ userId: 1, createdAt: -1 });
 bookingSchema.index({ guestHouseId: 1, createdAt: -1 });
 bookingSchema.index({ status: 1, createdAt: -1 });

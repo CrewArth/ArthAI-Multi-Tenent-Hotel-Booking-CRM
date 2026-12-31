@@ -274,7 +274,13 @@ export default function TodayBookings() {
                       <td>{formatDate(booking.checkOut)}</td>
                       <td>
                         {Array.isArray(booking.roomIds) && booking.roomIds.length ? booking.roomIds.map(r => r?.roomNumber ? `Room ${r.roomNumber}` : '').filter(Boolean).join(', ') || '—' : '—'}
-                        {booking.bedId?.bedNumber ? ` / Bed ${booking.bedId.bedNumber}` : ''}
+                        {(() => {
+                          const bedList = Array.isArray(booking.bedIds) && booking.bedIds.length
+                            ? booking.bedIds
+                            : (booking.bedId ? [booking.bedId] : []);
+                          const bedText = bedList.map((b) => (b?.bedNumber ? `Bed ${b.bedNumber}` : '')).filter(Boolean).join(', ');
+                          return bedText ? ` / ${bedText}` : '';
+                        })()}
                       </td>
                       <td>
                         <select

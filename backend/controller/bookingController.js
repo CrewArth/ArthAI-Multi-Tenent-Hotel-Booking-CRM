@@ -89,6 +89,44 @@ const getBookingRoomIdStrings = (booking) => {
   return [];
 };
 
+const parseBedIds = (body = {}) => {
+  const cleanId = (val) => {
+    const s = String(val || "").trim();
+    return s && s !== "null" && s !== "undefined" ? s : null;
+  };
+
+  let raw = [];
+  if (Array.isArray(body.bedIds)) {
+    raw = body.bedIds;
+  } else if (typeof body.bedIds === "string" && body.bedIds.trim()) {
+    try {
+      const parsed = JSON.parse(body.bedIds);
+      raw = Array.isArray(parsed) ? parsed : [body.bedIds];
+    } catch {
+      raw = [body.bedIds];
+    }
+  } else if (body.bedId) {
+    raw = [body.bedId];
+  }
+
+  return [...new Set(raw.map(cleanId).filter(Boolean))];
+};
+
+const getBookingBedIdStrings = (booking) => {
+  const ids = [];
+  if (Array.isArray(booking?.bedIds) && booking.bedIds.length > 0) {
+    booking.bedIds.forEach((b) => {
+      const id = typeof b === "object" && b?._id ? b._id : b;
+      if (id) ids.push(String(id));
+    });
+  }
+  if (booking?.bedId) {
+    const id = typeof booking.bedId === "object" && booking.bedId?._id ? booking.bedId._id : booking.bedId;
+    if (id) ids.push(String(id));
+  }
+  return [...new Set(ids)];
+};
+
 const formatBookingRoomsLabel = (booking) => {
   const rooms = Array.isArray(booking.roomIds) ? booking.roomIds : [];
   return rooms
@@ -97,10 +135,27 @@ const formatBookingRoomsLabel = (booking) => {
     .join(", ");
 };
 
-const checkRoomAvailability = async ({ Booking, roomIds, bedId, checkInDate, checkOutDate, excludeId }) => {
-  if (bedId && roomIds.length === 1) {
+const formatBookingBedsLabel = (booking) => {
+  const bedList = Array.isArray(booking?.bedIds) && booking.bedIds.length > 0
+    ? booking.bedIds
+    : (booking?.bedId ? [booking.bedId] : []);
+  return bedList
+    .map((b) => (typeof b === "object" && b?.bedNumber ? `Bed ${b.bedNumber}${b.bedType ? ` (${b.bedType})` : ""}` : ""))
+    .filter(Boolean)
+    .join(", ");
+};
+
+const checkRoomAvailability = async ({ Booking, roomIds, bedId, bedIds = [], checkInDate, checkOutDate, excludeId }) => {
+  const selectedBedIds = Array.isArray(bedIds) && bedIds.length > 0
+    ? bedIds
+    : (bedId ? [bedId] : []);
+
+  if (selectedBedIds.length > 0) {
     const query = {
-      bedId,
+      $or: [
+        { bedIds: { $in: selectedBedIds } },
+        { bedId: { $in: selectedBedIds } },
+      ],
       status: { $in: ["approved", "confirmed", "checked-in"] },
       checkIn: { $lt: checkOutDate },
       checkOut: { $gt: checkInDate },
@@ -108,7 +163,7 @@ const checkRoomAvailability = async ({ Booking, roomIds, bedId, checkInDate, che
     if (excludeId) query._id = { $ne: excludeId };
     const overlap = await Booking.findOne(query);
     if (overlap) {
-      return { conflict: true, message: "This bed is already booked for the selected dates" };
+      return { conflict: true, message: "One or more selected beds are already booked for the selected dates" };
     }
     return { conflict: false };
   }
@@ -116,7 +171,10 @@ const checkRoomAvailability = async ({ Booking, roomIds, bedId, checkInDate, che
   for (const roomId of roomIds) {
     const query = {
       status: { $in: ["approved", "confirmed", "checked-in"] },
-      bedId: null,
+      $and: [
+        { $or: [{ bedId: null }, { bedId: { $exists: false } }] },
+        { $or: [{ bedIds: { $size: 0 } }, { bedIds: { $exists: false } }] },
+      ],
       checkIn: { $lt: checkOutDate },
       checkOut: { $gt: checkInDate },
       roomIds: roomId,
@@ -144,14 +202,11 @@ export const createAdminBooking = async (req, res) => {
 
     const roomIds = parseRoomIds(req.body);
     const primaryRoomId = roomIds[0] || req.body.roomId;
-    const selectedBedId = bedId && String(bedId).trim() !== '' && String(bedId).trim() !== 'null' && String(bedId).trim() !== 'undefined' ? bedId : null;
+    const selectedBedIds = parseBedIds(req.body);
+    const selectedBedId = selectedBedIds[0] || null;
 
     if (!guestHouseId || roomIds.length === 0 || !checkIn || !checkOut || !fullName || !email || !phone || !address || !identityType) {
       return res.status(400).json({ message: "Booking, guest, and identity details are required" });
-    }
-
-    if (roomIds.length > 1 && selectedBedId) {
-      return res.status(400).json({ message: "Bed selection is only available when booking a single room" });
     }
 
     const checkInDate = new Date(checkIn);
@@ -182,7 +237,7 @@ export const createAdminBooking = async (req, res) => {
       }));
 
       const isObjId = isObjectId(guestHouseId);
-      const [guestHouse, rooms, bed, overlapResult] = await Promise.all([
+      const [guestHouse, rooms, selectedBeds, overlapResult] = await Promise.all([
         GuestHouse.findOne({
           $or: [
             { guestHouseId },
@@ -190,9 +245,10 @@ export const createAdminBooking = async (req, res) => {
           ],
         }),
         Room.find({ _id: { $in: roomIds } }),
-        selectedBedId ? Bed.findById(selectedBedId) : Promise.resolve(null),
-        checkRoomAvailability({ Booking, roomIds, bedId: selectedBedId, checkInDate, checkOutDate }),
+        selectedBedIds.length > 0 ? Bed.find({ _id: { $in: selectedBedIds } }) : Promise.resolve([]),
+        checkRoomAvailability({ Booking, roomIds, bedIds: selectedBedIds, checkInDate, checkOutDate }),
       ]);
+      const bed = selectedBeds[0] || null;
 
     if (!guestHouse) {
       return res.status(404).json({ message: "Selected guest house was not found" });
@@ -212,18 +268,15 @@ export const createAdminBooking = async (req, res) => {
       return res.status(400).json({ message: "All selected rooms must belong to the chosen guest house" });
     }
 
-    if (selectedBedId && !bed) {
-      return res.status(404).json({ message: "Selected bed was not found" });
+    if (selectedBedIds.length > 0 && selectedBeds.length !== selectedBedIds.length) {
+      return res.status(404).json({ message: "One or more selected beds were not found" });
     }
 
-    if (bed) {
-      const bedRoomId = String(bed.roomId || '');
-      const primaryRoomIdStr = String(primaryRoomId || '');
-      const roomGhId = String(rooms[0]?.guestHouseId || '');
-      const targetGhId = String(guestHouse.guestHouseId || '');
-      const targetObjId = String(guestHouse._id || '');
-      if (bedRoomId !== primaryRoomIdStr || (roomGhId !== targetGhId && roomGhId !== targetObjId)) {
-        return res.status(400).json({ message: "Selected room and bed do not belong to this guest house" });
+    if (selectedBeds.length > 0) {
+      const roomIdSet = new Set(roomIds.map((r) => String(r)));
+      const invalidBed = selectedBeds.find((b) => !roomIdSet.has(String(b.roomId || '')));
+      if (invalidBed) {
+        return res.status(400).json({ message: "All selected beds must belong to the selected room(s)" });
       }
     }
 
@@ -279,6 +332,7 @@ export const createAdminBooking = async (req, res) => {
       guestHouseId: guestHouse._id,
       roomIds,
       bedId: selectedBedId,
+      bedIds: selectedBedIds,
       checkIn: checkInDate,
       checkOut: checkOutDate,
       status: resolvedStatus,
@@ -295,6 +349,7 @@ export const createAdminBooking = async (req, res) => {
       const bookingForEmail = {
         ...(typeof booking.toObject === 'function' ? booking.toObject() : booking),
         roomIds: rooms,
+        bedIds: selectedBeds,
         bedId: bed || booking.bedId,
       };
       sendEmail({
@@ -528,6 +583,7 @@ export const getAllBookings = async (req, res) => {
         .populate("guestHouseId", "guestHouseId guestHouseName location")
         .populate("roomIds", "roomNumber roomType")
         .populate("bedId", "bedNumber bedType")
+        .populate("bedIds", "bedNumber bedType")
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(limit)
@@ -586,6 +642,7 @@ export const exportDailyBookings = async (req, res) => {
       .populate("guestHouseId", "guestHouseId guestHouseName location")
       .populate("roomIds", "roomNumber roomType price")
       .populate("bedId", "bedNumber bedType")
+      .populate("bedIds", "bedNumber bedType")
       .sort({ createdAt: -1 })
       .lean();
 
@@ -631,7 +688,7 @@ export const exportDailyBookings = async (req, res) => {
         escapeValue(b.checkIn ? new Date(b.checkIn).toISOString() : ""),
         escapeValue(b.checkOut ? new Date(b.checkOut).toISOString() : ""),
         escapeValue(formatBookingRoomsLabel(b)),
-        escapeValue(b.bedId?.bedNumber ? `Bed ${b.bedId.bedNumber} (${b.bedId.bedType})` : ""),
+        escapeValue(formatBookingBedsLabel(b)),
         escapeValue(totalPaid ? totalPaid.toFixed(2) : "0.00"),
         escapeValue(methods || "—"),
         escapeValue(totalTaxes ? totalTaxes.toFixed(2) : "0.00"),
@@ -663,6 +720,7 @@ export const getUserBookingHistory = async (req, res) => {
       .populate("guestHouseId", "guestHouseId guestHouseName location")
       .populate("roomIds", "roomNumber roomType price")
       .populate("bedId", "bedNumber bedType")
+      .populate("bedIds", "bedNumber bedType")
       .sort({ createdAt: -1 })
       .lean();
 
@@ -686,6 +744,7 @@ export const getMyBookings = async (req, res) => {
       .populate("guestHouseId", "guestHouseId guestHouseName location")
       .populate("roomIds", "roomNumber roomType")
       .populate("bedId", "bedNumber bedType")
+      .populate("bedIds", "bedNumber bedType")
       .sort({ createdAt: -1 })
       .lean();
 
@@ -718,9 +777,10 @@ export const approveBooking = async (req, res) => {
       return res.status(404).json({ message: "User or Guest House not found" });
     }
 
+    const approvedBedIds = getBookingBedIdStrings(booking);
     const [updatedBooking] = await Promise.all([
       Booking.findByIdAndUpdate(id, { status: "approved" }, { new: true }),
-      Bed.findByIdAndUpdate(booking.bedId, { isAvailable: false })
+      approvedBedIds.length > 0 ? Bed.updateMany({ _id: { $in: approvedBedIds } }, { isAvailable: false }) : Promise.resolve()
     ]);
 
     res.json({ message: "Booking approved successfully", booking: updatedBooking });
@@ -858,10 +918,11 @@ export const checkAvailability = async (req, res) => {
 
     const overlappingBookings = await Booking.find(bookingQuery)
       .populate("roomIds", "roomNumber roomType")
-      .populate("bedId", "bedNumber bedType");
+      .populate("bedId", "bedNumber bedType")
+      .populate("bedIds", "bedNumber bedType");
 
     const unavailableBeds = [
-      ...new Set(overlappingBookings.map(b => b.bedId?._id.toString())),
+      ...new Set(overlappingBookings.flatMap((b) => getBookingBedIdStrings(b))),
     ];
 
     const rooms = await Room.find({
@@ -877,7 +938,7 @@ export const checkAvailability = async (req, res) => {
 
     for (const room of rooms) {
       const hasRoomLevelBooking = overlappingBookings.some(
-        (b) => !b.bedId && getBookingRoomIdStrings(b).includes(room._id.toString())
+        (b) => getBookingBedIdStrings(b).length === 0 && getBookingRoomIdStrings(b).includes(room._id.toString())
       );
 
       if (hasRoomLevelBooking) {
@@ -889,11 +950,11 @@ export const checkAvailability = async (req, res) => {
       if (totalBeds === 0) continue;
 
       const bookedBedsInRoom = overlappingBookings.filter(
-        (booking) => booking.bedId && getBookingRoomIdStrings(booking).includes(room._id.toString())
+        (booking) => getBookingBedIdStrings(booking).length > 0 && getBookingRoomIdStrings(booking).includes(room._id.toString())
       );
 
       const bookedBedIds = new Set(
-        bookedBedsInRoom.map(b => b.bedId?._id.toString()).filter(Boolean)
+        bookedBedsInRoom.flatMap((b) => getBookingBedIdStrings(b))
       );
 
       if (bookedBedIds.size >= totalBeds) {
@@ -931,7 +992,10 @@ export const cancelBooking = async (req, res) => {
       { new: true }
     );
 
-    await Bed.findByIdAndUpdate(booking.bedId, { isAvailable: true });
+    const cancelledBedIds = getBookingBedIdStrings(booking);
+    if (cancelledBedIds.length > 0) {
+      await Bed.updateMany({ _id: { $in: cancelledBedIds } }, { isAvailable: true });
+    }
 
     res.json({ message: "Booking cancelled successfully", booking: updatedBooking });
 
@@ -1010,11 +1074,12 @@ export const getApprovedBookingsForCalendar = async (req, res) => {
     }
 
     const bookings = await Booking.find(query)
-      .select('_id userId guestHouseId roomIds bedId checkIn checkOut status isCheckedOut')
+      .select('_id userId guestHouseId roomIds bedId bedIds checkIn checkOut status isCheckedOut')
       .populate("userId", "firstName lastName email")
       .populate({ path: "guestHouseId", select: "guestHouseName", options: { strictPopulate: false } })
       .populate("roomIds", "roomNumber roomType")
       .populate("bedId", "bedNumber bedType")
+      .populate("bedIds", "bedNumber bedType")
       .sort({ checkIn: 1 })
       .lean();
 
@@ -1033,6 +1098,7 @@ export const getBookingById = async (req, res) => {
       .populate("guestHouseId", "guestHouseId guestHouseName location")
       .populate("roomIds", "roomNumber roomType _id")
       .populate("bedId", "bedNumber bedType _id")
+      .populate("bedIds", "bedNumber bedType _id")
       .lean();
 
     if (!booking) return res.status(404).json({ message: "Booking not found" });
@@ -1100,13 +1166,11 @@ export const updateAdminBooking = async (req, res) => {
     const fullName = (rawFullName || `${firstName || ''} ${lastName || ''}`).trim();
 
     const roomIds = parseRoomIds(req.body);
+    const selectedBedIds = parseBedIds(req.body);
+    const selectedBedId = selectedBedIds[0] || null;
 
     if (!guestHouseId || roomIds.length === 0 || !checkIn || !checkOut || !fullName || !email || !phone || !address || !identityType) {
       return res.status(400).json({ message: "Required fields are missing" });
-    }
-
-    if (roomIds.length > 1 && bedId) {
-      return res.status(400).json({ message: "Bed selection is only available when booking a single room" });
     }
 
     const checkInDate = new Date(checkIn);
@@ -1116,7 +1180,7 @@ export const updateAdminBooking = async (req, res) => {
     }
 
     const isObjectIdGH2 = isObjectId(guestHouseId);
-    const [guestHouse, rooms, bed, overlapResult] = await Promise.all([
+    const [guestHouse, rooms, selectedBeds, overlapResult] = await Promise.all([
       GuestHouse.findOne({
         $or: [
           { guestHouseId },
@@ -1124,8 +1188,8 @@ export const updateAdminBooking = async (req, res) => {
         ],
       }),
       Room.find({ _id: { $in: roomIds } }),
-      bedId ? Bed.findById(bedId) : Promise.resolve(null),
-      checkRoomAvailability({ Booking, roomIds, bedId, checkInDate, checkOutDate, excludeId: id }),
+      selectedBedIds.length > 0 ? Bed.find({ _id: { $in: selectedBedIds } }) : Promise.resolve([]),
+      checkRoomAvailability({ Booking, roomIds, bedIds: selectedBedIds, checkInDate, checkOutDate, excludeId: id }),
     ]);
 
     if (!guestHouse) {
@@ -1146,12 +1210,16 @@ export const updateAdminBooking = async (req, res) => {
       return res.status(400).json({ message: "All selected rooms must belong to the chosen guest house" });
     }
 
-    if (bedId && !bed) {
-      return res.status(404).json({ message: "Selected bed was not found" });
+    if (selectedBedIds.length > 0 && selectedBeds.length !== selectedBedIds.length) {
+      return res.status(404).json({ message: "One or more selected beds were not found" });
     }
 
-    if (bed && String(bed.roomId) !== String(roomIds[0])) {
-      return res.status(400).json({ message: "Selected bed does not belong to the selected room" });
+    if (selectedBeds.length > 0) {
+      const roomIdSet = new Set(roomIds.map((r) => String(r)));
+      const invalidBed = selectedBeds.find((b) => !roomIdSet.has(String(b.roomId || '')));
+      if (invalidBed) {
+        return res.status(400).json({ message: "All selected beds must belong to the selected room(s)" });
+      }
     }
 
     if (overlapResult.conflict) {
@@ -1222,7 +1290,8 @@ export const updateAdminBooking = async (req, res) => {
     const updateData = {
       guestHouseId: guestHouse._id,
       roomIds,
-      bedId: bedId || undefined,
+      bedId: selectedBedId,
+      bedIds: selectedBedIds,
       checkIn: checkInDate,
       checkOut: checkOutDate,
       familyMembers: familyMembersWithImages,
@@ -1247,7 +1316,7 @@ export const updateAdminBooking = async (req, res) => {
       entityType: "Booking",
       entityId: updated._id,
       performedBy: req.user?.email || "Admin",
-      details: { guestHouseId, roomIds, bedId, checkIn, checkOut, ...(updateData.status ? { status: updateData.status } : {}) },
+      details: { guestHouseId, roomIds, bedIds: selectedBedIds, checkIn, checkOut, ...(updateData.status ? { status: updateData.status } : {}) },
     }, req.tenantDb).catch((err) => console.error("Audit log error:", err));
 
     return res.status(200).json({ message: "Booking updated successfully", booking: updated });

@@ -40,7 +40,13 @@ export const bookingRequest = (user, booking, guestHouse) => {
             const roomText = Array.isArray(booking.roomIds)
               ? booking.roomIds.map((r) => (r?.roomNumber ? `Room ${r.roomNumber}` : '')).filter(Boolean).join(', ')
               : '';
-            const bedText = booking.bedId?.bedNumber ? `Bed ${booking.bedId.bedNumber}` : '';
+            const bedList = Array.isArray(booking.bedIds) && booking.bedIds.length > 0
+              ? booking.bedIds
+              : (booking.bedId ? [booking.bedId] : []);
+            const bedText = bedList
+              .map((b) => (b?.bedNumber ? `Bed ${b.bedNumber}` : ''))
+              .filter(Boolean)
+              .join(', ');
             if (roomText && bedText) return `${roomText} / ${bedText}`;
             return roomText || bedText || 'Room details available';
           })()}</td>
