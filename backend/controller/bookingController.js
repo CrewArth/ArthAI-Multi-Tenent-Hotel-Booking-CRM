@@ -974,7 +974,7 @@ export const getApprovedBookingsForCalendar = async (req, res) => {
   try {
     const { Booking, GuestHouse } = req.tenantModels;
     const { startDate, endDate, guestHouseId } = req.body || {};
-    const query = { status: { $in: ["approved", "cancelled"] } };
+    const query = { status: { $in: ["pending", "approved", "cancelled"] } };
     const user = req.user;
 
     // A calendar only needs bookings that overlap its visible dates. Returning

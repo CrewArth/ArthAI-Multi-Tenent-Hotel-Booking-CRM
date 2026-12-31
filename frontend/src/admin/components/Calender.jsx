@@ -65,10 +65,11 @@ export default function Calendar({ assignedGhId = null }) {
 
         const userEmail = booking.userId?.email || 'N/A';
         const isCancelled = booking.status === 'cancelled';
+        const isPending = booking.status === 'pending';
 
         const now = new Date();
         const checkOutDateObj = new Date(booking.checkOut);
-        const isCheckedOut = booking.isCheckedOut || booking.status === 'checked_out' || booking.status === 'completed' || (!isCancelled && checkOutDateObj <= now);
+        const isCheckedOut = !isPending && (booking.isCheckedOut || booking.status === 'checked_out' || booking.status === 'completed' || (!isCancelled && checkOutDateObj <= now));
 
         // FullCalendar's end date is exclusive, so we add 1 day to checkOut
         const checkOutDate = new Date(booking.checkOut);
@@ -82,6 +83,10 @@ export default function Calendar({ assignedGhId = null }) {
           bgColor = '#ef4444'; // Red for cancelled
           borderColor = '#dc2626';
           statusTag = 'cancelled';
+        } else if (isPending) {
+          bgColor = '#f59e0b'; // Amber for pending
+          borderColor = '#d97706';
+          statusTag = 'pending';
         } else if (isCheckedOut) {
           bgColor = '#16a34a'; // Green for checked out
           borderColor = '#15803d';
